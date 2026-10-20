@@ -2,3 +2,5 @@
 .terraform/
 *.tfstate*
 .env
+.terraform/
+.terraform.lock.hcl

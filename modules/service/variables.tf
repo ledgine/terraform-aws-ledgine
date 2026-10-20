@@ -1,0 +1,95 @@
+variable "name" { type = string }
+variable "app_tag" {
+  type    = string
+  default = "cellarum"
+}
+variable "vpc_id" { type = string }
+variable "subnet_ids" {
+  description = "Subnets for the tasks. They take public addresses for outbound calls; inbound is limited by security group."
+  type        = list(string)
+}
+variable "alb_security_group_id" { type = string }
+variable "web_target_group_arn" { type = string }
+variable "database_security_group_id" { type = string }
+variable "database_url_secret_arn" { type = string }
+variable "kms_key_arn" { type = string }
+variable "api_image" { type = string }
+variable "web_image" { type = string }
+variable "web_url" { type = string }
+variable "tenant_id" { type = string }
+variable "api_client_id" { type = string }
+variable "web_client_id" { type = string }
+variable "web_client_secret_arn" {
+  description = "Secrets Manager secret holding the web app's Entra client secret."
+  type        = string
+}
+variable "admin_role" {
+  description = "App role on the API that grants platform administration."
+  type        = string
+}
+variable "extra_client_ids" {
+  description = "Further Entra clients allowed to call the API, such as an import CLI."
+  type        = list(string)
+  default     = []
+}
+variable "api_environment" {
+  description = "Extra API settings, such as DISABLED_MODULES."
+  type        = map(string)
+  default     = {}
+}
+variable "environment_label" {
+  description = "CELLARUM_ENVIRONMENT shown in the web app. Empty shows no label."
+  type        = string
+  default     = ""
+}
+variable "time_zone" {
+  type    = string
+  default = "UTC"
+}
+variable "cpu_architecture" {
+  type    = string
+  default = "ARM64"
+}
+variable "api_cpu" {
+  type    = number
+  default = 512
+}
+variable "api_memory" {
+  type    = number
+  default = 1024
+}
+variable "web_cpu" {
+  type    = number
+  default = 512
+}
+variable "web_memory" {
+  type    = number
+  default = 1024
+}
+variable "api_count" {
+  type    = number
+  default = 1
+}
+variable "web_count" {
+  type    = number
+  default = 1
+}
+variable "log_retention_days" {
+  type    = number
+  default = 90
+}
+variable "tags" {
+  type    = map(string)
+  default = {}
+}
+variable "api_url" {
+  description = "HTTPS address of the API's internal load balancer."
+  type        = string
+}
+variable "api_target_group_arn" { type = string }
+variable "api_alb_security_group_id" { type = string }
+variable "api_public_target_group_arn" {
+  description = "Target group on the public load balancer for the API, when it is published."
+  type        = string
+  default     = null
+}
