@@ -412,3 +412,59 @@ resource "aws_wafv2_web_acl_logging_configuration" "main" {
     }
   }
 }
+
+# More names for the same web app. The app picks the view from the Host header, so every extra
+# name lands on the default action, which forwards to the web service, and the firewall already
+# covers the whole load balancer. Each name gets its own certificate, attached to the listener
+# beside the main one, so adding or removing a name never touches the main certificate.
+locals {
+  extra_hosts_in_zone  = { for h in var.extra_host_names : h.name => h if h.zone_id != null }
+  extra_hosts_external = { for h in var.extra_host_names : h.name => h if h.zone_id == null }
+  extra_hosts_attached = { for h in var.extra_host_names : h.name => h if h.zone_id != null || h.validated }
+}
+
+resource "aws_acm_certificate" "extra" {
+  for_each          = { for h in var.extra_host_names : h.name => h }
+  domain_name       = each.key
+  validation_method = "DNS"
+  tags              = local.tags
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Names in a zone this deployment manages: validate and point them at the load balancer here.
+resource "aws_route53_record" "extra_validation" {
+  for_each = local.extra_hosts_in_zone
+  zone_id  = each.value.zone_id
+  name     = one(aws_acm_certificate.extra[each.key].domain_validation_options).resource_record_name
+  type     = one(aws_acm_certificate.extra[each.key].domain_validation_options).resource_record_type
+  records  = [one(aws_acm_certificate.extra[each.key].domain_validation_options).resource_record_value]
+  ttl      = 300
+}
+
+resource "aws_route53_record" "extra" {
+  for_each = local.extra_hosts_in_zone
+  zone_id  = each.value.zone_id
+  name     = each.key
+  type     = "A"
+  alias {
+    name                   = aws_lb.main.dns_name
+    zone_id                = aws_lb.main.zone_id
+    evaluate_target_health = false
+  }
+}
+
+# Names in DNS someone else runs get no validation wait until the caller says the records exist,
+# so an apply never blocks on a change outside this deployment's control.
+resource "aws_acm_certificate_validation" "extra" {
+  for_each                = local.extra_hosts_attached
+  certificate_arn         = aws_acm_certificate.extra[each.key].arn
+  validation_record_fqdns = each.value.zone_id != null ? [aws_route53_record.extra_validation[each.key].fqdn] : null
+}
+
+resource "aws_lb_listener_certificate" "extra" {
+  for_each        = local.extra_hosts_attached
+  listener_arn    = aws_lb_listener.https.arn
+  certificate_arn = aws_acm_certificate_validation.extra[each.key].certificate_arn
+}
