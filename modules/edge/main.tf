@@ -126,3 +126,101 @@ resource "aws_route53_record" "web" {
     evaluate_target_health = false
   }
 }
+
+# The API sits behind an internal load balancer: reachable only from inside the VPC, and only
+# over TLS, so bearer tokens never cross the network in clear text. Its name lives in the same
+# public zone and resolves to private addresses.
+resource "aws_acm_certificate" "api" {
+  domain_name       = var.api_host_name
+  validation_method = "DNS"
+  tags              = local.tags
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_route53_record" "api_validation" {
+  for_each = { for o in aws_acm_certificate.api.domain_validation_options : o.domain_name => o }
+  zone_id  = var.zone_id
+  name     = each.value.resource_record_name
+  type     = each.value.resource_record_type
+  records  = [each.value.resource_record_value]
+  ttl      = 300
+}
+
+resource "aws_acm_certificate_validation" "api" {
+  certificate_arn         = aws_acm_certificate.api.arn
+  validation_record_fqdns = [for r in aws_route53_record.api_validation : r.fqdn]
+}
+
+resource "aws_security_group" "api" {
+  name        = "${var.name}-api-alb"
+  description = "${var.name} internal API load balancer"
+  vpc_id      = var.vpc_id
+  tags        = merge(local.tags, { Name = "${var.name}-api-alb" })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "api_https" {
+  security_group_id = aws_security_group.api.id
+  cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+}
+
+resource "aws_vpc_security_group_egress_rule" "api_vpc" {
+  security_group_id = aws_security_group.api.id
+  cidr_ipv4         = var.vpc_cidr
+  ip_protocol       = "-1"
+}
+
+resource "aws_lb" "api" {
+  name                       = "${var.name}-api"
+  internal                   = true
+  load_balancer_type         = "application"
+  security_groups            = [aws_security_group.api.id]
+  subnets                    = var.public_subnet_ids
+  drop_invalid_header_fields = true
+  enable_deletion_protection = var.deletion_protection
+  tags                       = local.tags
+}
+
+resource "aws_lb_target_group" "api" {
+  name                 = "${var.name}-api"
+  port                 = 8000
+  protocol             = "HTTP"
+  target_type          = "ip"
+  vpc_id               = var.vpc_id
+  deregistration_delay = 15
+  health_check {
+    path                = "/healthz"
+    matcher             = "200"
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+    interval            = 15
+  }
+  tags = local.tags
+}
+
+resource "aws_lb_listener" "api" {
+  load_balancer_arn = aws_lb.api.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = aws_acm_certificate_validation.api.certificate_arn
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.api.arn
+  }
+}
+
+resource "aws_route53_record" "api" {
+  zone_id = var.zone_id
+  name    = var.api_host_name
+  type    = "A"
+  alias {
+    name                   = aws_lb.api.dns_name
+    zone_id                = aws_lb.api.zone_id
+    evaluate_target_health = false
+  }
+}

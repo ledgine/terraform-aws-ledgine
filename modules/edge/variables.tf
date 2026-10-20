@@ -24,3 +24,7 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+variable "api_host_name" {
+  description = "The API's name, resolving to the internal load balancer, such as api.cellarum.example.org."
+  type        = string
+}

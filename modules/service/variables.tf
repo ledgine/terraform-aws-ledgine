@@ -82,3 +82,9 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+variable "api_url" {
+  description = "HTTPS address of the API's internal load balancer."
+  type        = string
+}
+variable "api_target_group_arn" { type = string }
+variable "api_alb_security_group_id" { type = string }

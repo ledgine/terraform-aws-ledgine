@@ -10,7 +10,6 @@ data "aws_region" "current" {}
 
 locals {
   tags      = merge(var.tags, { app = var.app_tag })
-  api_host  = "api.${aws_service_discovery_private_dns_namespace.main.name}"
   issuer    = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
   log_group = { for k in ["api", "web"] : k => "/${var.name}/${k}" }
   log_config = { for k, g in local.log_group : k => {
@@ -44,26 +43,6 @@ resource "aws_cloudwatch_log_group" "service" {
   tags              = local.tags
 }
 
-# The API has no public address: the web app and one-off jobs reach it by name inside the VPC.
-resource "aws_service_discovery_private_dns_namespace" "main" {
-  name = "${var.name}.internal"
-  vpc  = var.vpc_id
-  tags = local.tags
-}
-
-resource "aws_service_discovery_service" "api" {
-  name = "api"
-  dns_config {
-    namespace_id   = aws_service_discovery_private_dns_namespace.main.id
-    routing_policy = "MULTIVALUE"
-    dns_records {
-      type = "A"
-      ttl  = 10
-    }
-  }
-  tags = local.tags
-}
-
 resource "aws_security_group" "tasks" {
   name        = "${var.name}-tasks"
   description = "${var.name} API, web and jobs"
@@ -79,9 +58,9 @@ resource "aws_vpc_security_group_ingress_rule" "web_from_alb" {
   to_port                      = 3000
 }
 
-resource "aws_vpc_security_group_ingress_rule" "api_from_tasks" {
+resource "aws_vpc_security_group_ingress_rule" "api_from_alb" {
   security_group_id            = aws_security_group.tasks.id
-  referenced_security_group_id = aws_security_group.tasks.id
+  referenced_security_group_id = var.api_alb_security_group_id
   ip_protocol                  = "tcp"
   from_port                    = 8000
   to_port                      = 8000
@@ -224,7 +203,7 @@ resource "aws_ecs_task_definition" "web" {
       { name = "AUTH_MICROSOFT_ENTRA_ID_SECRET", valueFrom = var.web_client_secret_arn },
     ]
     environment = [for k, v in {
-      API_URL                        = "http://${local.api_host}:8000"
+      API_URL                        = var.api_url
       AUTH_TRUST_HOST                = "true"
       AUTH_URL                       = var.web_url
       CELLARUM_DEV_LOGIN             = "false"
@@ -251,8 +230,11 @@ resource "aws_ecs_service" "api" {
     security_groups  = [aws_security_group.tasks.id]
     assign_public_ip = true
   }
-  service_registries {
-    registry_arn = aws_service_discovery_service.api.arn
+  health_check_grace_period_seconds = 120
+  load_balancer {
+    target_group_arn = var.api_target_group_arn
+    container_name   = "api"
+    container_port   = 8000
   }
   deployment_circuit_breaker {
     enable   = true
