@@ -88,3 +88,8 @@ variable "api_url" {
 }
 variable "api_target_group_arn" { type = string }
 variable "api_alb_security_group_id" { type = string }
+variable "api_public_target_group_arn" {
+  description = "Target group on the public load balancer for the API, when it is published."
+  type        = string
+  default     = null
+}

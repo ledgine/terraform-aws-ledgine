@@ -66,6 +66,15 @@ resource "aws_vpc_security_group_ingress_rule" "api_from_alb" {
   to_port                      = 8000
 }
 
+resource "aws_vpc_security_group_ingress_rule" "api_from_public_alb" {
+  count                        = var.api_public_target_group_arn == null ? 0 : 1
+  security_group_id            = aws_security_group.tasks.id
+  referenced_security_group_id = var.alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 8000
+  to_port                      = 8000
+}
+
 resource "aws_vpc_security_group_egress_rule" "tasks_out" {
   security_group_id = aws_security_group.tasks.id
   cidr_ipv4         = "0.0.0.0/0"
@@ -235,6 +244,14 @@ resource "aws_ecs_service" "api" {
     target_group_arn = var.api_target_group_arn
     container_name   = "api"
     container_port   = 8000
+  }
+  dynamic "load_balancer" {
+    for_each = var.api_public_target_group_arn == null ? [] : [var.api_public_target_group_arn]
+    content {
+      target_group_arn = load_balancer.value
+      container_name   = "api"
+      container_port   = 8000
+    }
   }
   deployment_circuit_breaker {
     enable   = true

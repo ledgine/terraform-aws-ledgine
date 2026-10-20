@@ -28,3 +28,8 @@ variable "api_host_name" {
   description = "The API's name, resolving to the internal load balancer, such as api.cellarum.example.org."
   type        = string
 }
+variable "api_public" {
+  description = "Also serve the API on the public load balancer, so clients outside the network can reach it."
+  type        = bool
+  default     = false
+}

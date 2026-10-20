@@ -219,8 +219,50 @@ resource "aws_route53_record" "api" {
   name    = var.api_host_name
   type    = "A"
   alias {
-    name                   = aws_lb.api.dns_name
-    zone_id                = aws_lb.api.zone_id
+    name                   = var.api_public ? aws_lb.main.dns_name : aws_lb.api.dns_name
+    zone_id                = var.api_public ? aws_lb.main.zone_id : aws_lb.api.zone_id
     evaluate_target_health = false
+  }
+}
+
+# Optionally publish the API on the public load balancer as well, for clients outside the
+# network (operators, native apps, automation). It stays TLS-only and accepts only Entra tokens;
+# the internal load balancer keeps serving in-VPC callers.
+resource "aws_lb_target_group" "api_public" {
+  count                = var.api_public ? 1 : 0
+  name                 = "${var.name}-api-public"
+  port                 = 8000
+  protocol             = "HTTP"
+  target_type          = "ip"
+  vpc_id               = var.vpc_id
+  deregistration_delay = 15
+  health_check {
+    path                = "/healthz"
+    matcher             = "200"
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+    interval            = 15
+  }
+  tags = local.tags
+}
+
+resource "aws_lb_listener_certificate" "api_public" {
+  count           = var.api_public ? 1 : 0
+  listener_arn    = aws_lb_listener.https.arn
+  certificate_arn = aws_acm_certificate_validation.api.certificate_arn
+}
+
+resource "aws_lb_listener_rule" "api_public" {
+  count        = var.api_public ? 1 : 0
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 10
+  condition {
+    host_header {
+      values = [var.api_host_name]
+    }
+  }
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.api_public[0].arn
   }
 }
