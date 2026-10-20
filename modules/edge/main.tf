@@ -279,7 +279,7 @@ resource "aws_lb_listener_rule" "api_public_hide_docs" {
   }
   condition {
     path_pattern {
-      values = ["/docs", "/docs/*", "/redoc", "/redoc/*", "/openapi.json"]
+      values = ["/docs*", "/redoc*", "/openapi.json"]
     }
   }
   action {
