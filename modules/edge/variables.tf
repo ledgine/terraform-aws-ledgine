@@ -33,3 +33,17 @@ variable "api_public" {
   type        = bool
   default     = false
 }
+variable "waf_mode" {
+  description = "Web application firewall: off, count (log only) or block."
+  type        = string
+  default     = "off"
+  validation {
+    condition     = contains(["off", "count", "block"], var.waf_mode)
+    error_message = "Use off, count or block."
+  }
+}
+variable "waf_rate_limit" {
+  description = "Requests per address per 5 minutes before the rate rule fires."
+  type        = number
+  default     = 2000
+}

@@ -291,3 +291,124 @@ resource "aws_lb_listener_rule" "api_public_hide_docs" {
     }
   }
 }
+
+# A web application firewall in front of the public load balancer: AWS managed rules for common
+# attacks, known bad inputs and IP reputation, plus a per-address rate limit. It starts in
+# "count" mode, which logs what it would block without blocking, so false positives (large import
+# bodies, for one) can be excluded before switching to "block".
+resource "aws_wafv2_web_acl" "main" {
+  count       = var.waf_mode == "off" ? 0 : 1
+  name        = var.name
+  description = "${var.name} public load balancer"
+  scope       = "REGIONAL"
+
+  default_action {
+    allow {}
+  }
+
+  dynamic "rule" {
+    for_each = {
+      AWSManagedRulesCommonRuleSet          = 10
+      AWSManagedRulesKnownBadInputsRuleSet  = 20
+      AWSManagedRulesAmazonIpReputationList = 30
+    }
+    content {
+      name     = rule.key
+      priority = rule.value
+      override_action {
+        dynamic "count" {
+          for_each = var.waf_mode == "count" ? [1] : []
+          content {}
+        }
+        dynamic "none" {
+          for_each = var.waf_mode == "block" ? [1] : []
+          content {}
+        }
+      }
+      statement {
+        managed_rule_group_statement {
+          vendor_name = "AWS"
+          name        = rule.key
+          dynamic "rule_action_override" {
+            for_each = rule.key == "AWSManagedRulesCommonRuleSet" ? ["SizeRestrictions_BODY"] : []
+            content {
+              name = rule_action_override.value
+              action_to_use {
+                count {}
+              }
+            }
+          }
+        }
+      }
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${var.name}-${rule.key}"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  rule {
+    name     = "rate-limit-per-address"
+    priority = 40
+    action {
+      dynamic "count" {
+        for_each = var.waf_mode == "count" ? [1] : []
+        content {}
+      }
+      dynamic "block" {
+        for_each = var.waf_mode == "block" ? [1] : []
+        content {}
+      }
+    }
+    statement {
+      rate_based_statement {
+        limit              = var.waf_rate_limit
+        aggregate_key_type = "IP"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${var.name}-rate-limit"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = var.name
+    sampled_requests_enabled   = true
+  }
+
+  tags = local.tags
+}
+
+resource "aws_wafv2_web_acl_association" "main" {
+  count        = var.waf_mode == "off" ? 0 : 1
+  resource_arn = aws_lb.main.arn
+  web_acl_arn  = aws_wafv2_web_acl.main[0].arn
+}
+
+# WAF requires log group names that start with aws-waf-logs-.
+resource "aws_cloudwatch_log_group" "waf" {
+  count             = var.waf_mode == "off" ? 0 : 1
+  name              = "aws-waf-logs-${var.name}"
+  retention_in_days = 90
+  tags              = local.tags
+}
+
+resource "aws_wafv2_web_acl_logging_configuration" "main" {
+  count                   = var.waf_mode == "off" ? 0 : 1
+  resource_arn            = aws_wafv2_web_acl.main[0].arn
+  log_destination_configs = [aws_cloudwatch_log_group.waf[0].arn]
+  redacted_fields {
+    single_header {
+      name = "authorization"
+    }
+  }
+  redacted_fields {
+    single_header {
+      name = "cookie"
+    }
+  }
+}
