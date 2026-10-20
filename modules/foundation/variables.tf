@@ -28,3 +28,9 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "repositories" {
+  description = "Image repositories to create under <name>/."
+  type        = list(string)
+  default     = ["api", "web"]
+}
