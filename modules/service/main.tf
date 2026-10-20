@@ -1,0 +1,287 @@
+terraform {
+  required_version = ">= 1.9"
+  required_providers {
+    aws    = { source = "hashicorp/aws", version = "~> 6.0" }
+    random = { source = "hashicorp/random", version = "~> 3.6" }
+  }
+}
+
+data "aws_region" "current" {}
+
+locals {
+  tags      = merge(var.tags, { app = var.app_tag })
+  api_host  = "api.${aws_service_discovery_private_dns_namespace.main.name}"
+  issuer    = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
+  log_group = { for k in ["api", "web"] : k => "/${var.name}/${k}" }
+  log_config = { for k, g in local.log_group : k => {
+    logDriver = "awslogs"
+    options = {
+      awslogs-group         = g
+      awslogs-region        = data.aws_region.current.region
+      awslogs-stream-prefix = k
+    }
+  } }
+}
+
+resource "aws_ecs_cluster" "main" {
+  name = var.name
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
+  tags = local.tags
+}
+
+resource "aws_ecs_cluster_capacity_providers" "main" {
+  cluster_name       = aws_ecs_cluster.main.name
+  capacity_providers = ["FARGATE", "FARGATE_SPOT"]
+}
+
+resource "aws_cloudwatch_log_group" "service" {
+  for_each          = local.log_group
+  name              = each.value
+  retention_in_days = var.log_retention_days
+  tags              = local.tags
+}
+
+# The API has no public address: the web app and one-off jobs reach it by name inside the VPC.
+resource "aws_service_discovery_private_dns_namespace" "main" {
+  name = "${var.name}.internal"
+  vpc  = var.vpc_id
+  tags = local.tags
+}
+
+resource "aws_service_discovery_service" "api" {
+  name = "api"
+  dns_config {
+    namespace_id   = aws_service_discovery_private_dns_namespace.main.id
+    routing_policy = "MULTIVALUE"
+    dns_records {
+      type = "A"
+      ttl  = 10
+    }
+  }
+  tags = local.tags
+}
+
+resource "aws_security_group" "tasks" {
+  name        = "${var.name}-tasks"
+  description = "${var.name} API, web and jobs"
+  vpc_id      = var.vpc_id
+  tags        = merge(local.tags, { Name = "${var.name}-tasks" })
+}
+
+resource "aws_vpc_security_group_ingress_rule" "web_from_alb" {
+  security_group_id            = aws_security_group.tasks.id
+  referenced_security_group_id = var.alb_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 3000
+  to_port                      = 3000
+}
+
+resource "aws_vpc_security_group_ingress_rule" "api_from_tasks" {
+  security_group_id            = aws_security_group.tasks.id
+  referenced_security_group_id = aws_security_group.tasks.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8000
+  to_port                      = 8000
+}
+
+resource "aws_vpc_security_group_egress_rule" "tasks_out" {
+  security_group_id = aws_security_group.tasks.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "database_from_tasks" {
+  security_group_id            = var.database_security_group_id
+  referenced_security_group_id = aws_security_group.tasks.id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+}
+
+resource "random_password" "auth" {
+  length  = 48
+  special = false
+}
+
+resource "aws_secretsmanager_secret" "auth" {
+  name       = "/${var.name}/web-session-secret"
+  kms_key_id = var.kms_key_arn
+  tags       = local.tags
+}
+
+resource "aws_secretsmanager_secret_version" "auth" {
+  secret_id     = aws_secretsmanager_secret.auth.id
+  secret_string = random_password.auth.result
+}
+
+data "aws_iam_policy_document" "tasks_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["ecs-tasks.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_iam_role" "execution" {
+  name               = "${var.name}-task-execution"
+  assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
+  tags               = local.tags
+}
+
+resource "aws_iam_role_policy_attachment" "execution" {
+  role       = aws_iam_role.execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+data "aws_iam_policy_document" "execution_secrets" {
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [var.database_url_secret_arn, aws_secretsmanager_secret.auth.arn, var.web_client_secret_arn]
+  }
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = [var.kms_key_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "execution_secrets" {
+  name   = "secrets"
+  role   = aws_iam_role.execution.id
+  policy = data.aws_iam_policy_document.execution_secrets.json
+}
+
+# Neither service calls AWS, so their task roles carry no permissions yet.
+resource "aws_iam_role" "task" {
+  name               = "${var.name}-task"
+  assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
+  tags               = local.tags
+}
+
+resource "aws_ecs_task_definition" "api" {
+  family                   = "${var.name}-api"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.api_cpu
+  memory                   = var.api_memory
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task.arn
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = var.cpu_architecture
+  }
+  container_definitions = jsonencode([{
+    name         = "api"
+    image        = var.api_image
+    essential    = true
+    portMappings = [{ containerPort = 8000, protocol = "tcp" }]
+    secrets      = [{ name = "DATABASE_URL", valueFrom = var.database_url_secret_arn }]
+    environment = [for k, v in merge({
+      OIDC_ISSUER               = local.issuer
+      OIDC_AUDIENCE             = var.api_client_id
+      OIDC_REQUIRED_ROLES       = jsonencode([var.admin_role])
+      OIDC_REQUIRED_SCOPES      = jsonencode(["access_as_user"])
+      OIDC_ALLOWED_CLIENT_IDS   = jsonencode(concat([var.web_client_id], var.extra_client_ids))
+      OIDC_PLATFORM_ADMIN_ROLES = jsonencode([var.admin_role])
+      OIDC_EMAIL_TRUSTED        = "true"
+      API_KEY_AUTH_ENABLED      = "false"
+    }, var.api_environment) : { name = k, value = v }]
+    healthCheck = {
+      command     = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')\""]
+      interval    = 15
+      timeout     = 5
+      retries     = 3
+      startPeriod = 120
+    }
+    logConfiguration = local.log_config["api"]
+  }])
+  tags = local.tags
+}
+
+resource "aws_ecs_task_definition" "web" {
+  family                   = "${var.name}-web"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.web_cpu
+  memory                   = var.web_memory
+  execution_role_arn       = aws_iam_role.execution.arn
+  task_role_arn            = aws_iam_role.task.arn
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = var.cpu_architecture
+  }
+  container_definitions = jsonencode([{
+    name         = "web"
+    image        = var.web_image
+    essential    = true
+    portMappings = [{ containerPort = 3000, protocol = "tcp" }]
+    secrets = [
+      { name = "AUTH_SECRET", valueFrom = aws_secretsmanager_secret.auth.arn },
+      { name = "AUTH_MICROSOFT_ENTRA_ID_SECRET", valueFrom = var.web_client_secret_arn },
+    ]
+    environment = [for k, v in {
+      API_URL                        = "http://${local.api_host}:8000"
+      AUTH_TRUST_HOST                = "true"
+      AUTH_URL                       = var.web_url
+      CELLARUM_DEV_LOGIN             = "false"
+      AUTH_MICROSOFT_ENTRA_ID_ID     = var.web_client_id
+      AUTH_MICROSOFT_ENTRA_ID_ISSUER = local.issuer
+      CELLARUM_API_SCOPE             = "api://${var.api_client_id}/access_as_user"
+      CELLARUM_ENVIRONMENT           = var.environment_label
+      CELLARUM_TIME_ZONE             = var.time_zone
+    } : { name = k, value = v }]
+    logConfiguration = local.log_config["web"]
+  }])
+  tags = local.tags
+}
+
+resource "aws_ecs_service" "api" {
+  name                   = "api"
+  cluster                = aws_ecs_cluster.main.id
+  task_definition        = aws_ecs_task_definition.api.arn
+  desired_count          = var.api_count
+  launch_type            = "FARGATE"
+  enable_execute_command = false
+  network_configuration {
+    subnets          = var.subnet_ids
+    security_groups  = [aws_security_group.tasks.id]
+    assign_public_ip = true
+  }
+  service_registries {
+    registry_arn = aws_service_discovery_service.api.arn
+  }
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+  tags = local.tags
+}
+
+resource "aws_ecs_service" "web" {
+  name                              = "web"
+  cluster                           = aws_ecs_cluster.main.id
+  task_definition                   = aws_ecs_task_definition.web.arn
+  desired_count                     = var.web_count
+  launch_type                       = "FARGATE"
+  health_check_grace_period_seconds = 60
+  network_configuration {
+    subnets          = var.subnet_ids
+    security_groups  = [aws_security_group.tasks.id]
+    assign_public_ip = true
+  }
+  load_balancer {
+    target_group_arn = var.web_target_group_arn
+    container_name   = "web"
+    container_port   = 3000
+  }
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+  tags       = local.tags
+  depends_on = [aws_ecs_service.api]
+}
