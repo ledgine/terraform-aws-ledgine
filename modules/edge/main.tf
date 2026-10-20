@@ -266,3 +266,28 @@ resource "aws_lb_listener_rule" "api_public" {
     target_group_arn = aws_lb_target_group.api_public[0].arn
   }
 }
+
+# The published API serves no interactive docs or schema to the internet.
+resource "aws_lb_listener_rule" "api_public_hide_docs" {
+  count        = var.api_public ? 1 : 0
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 5
+  condition {
+    host_header {
+      values = [var.api_host_name]
+    }
+  }
+  condition {
+    path_pattern {
+      values = ["/docs", "/docs/*", "/redoc", "/redoc/*", "/openapi.json"]
+    }
+  }
+  action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "application/json"
+      message_body = "{\"title\":\"Not Found\",\"status\":404}"
+      status_code  = "404"
+    }
+  }
+}
