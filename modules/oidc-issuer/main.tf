@@ -25,7 +25,40 @@ resource "aws_kms_key" "signing" {
   key_usage                = "SIGN_VERIFY"
   customer_master_key_spec = "RSA_2048"
   enable_key_rotation      = false # KMS cannot rotate asymmetric keys; rotation is a new key + JWKS publish
+  policy                   = data.aws_iam_policy_document.signing.json
   tags                     = var.tags
+}
+
+# The account administers the key but cannot sign with it through IAM: signing is granted here
+# to the named workload roles only, so no IAM policy elsewhere can widen who mints assertions.
+data "aws_iam_policy_document" "signing" {
+  statement {
+    sid         = "AccountAdministersButDoesNotSign"
+    not_actions = ["kms:Sign"]
+    resources   = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:root"]
+    }
+  }
+  statement {
+    sid       = "NamedWorkloadsSign"
+    actions   = ["kms:Sign"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = var.signer_role_arns
+    }
+  }
+  statement {
+    sid       = "PublisherReadsPublicKey"
+    actions   = ["kms:GetPublicKey", "kms:DescribeKey"]
+    resources = ["*"]
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.name}-oidc-publisher"]
+    }
+  }
 }
 
 resource "aws_kms_alias" "signing" {
@@ -112,8 +145,32 @@ resource "aws_s3_bucket_policy" "issuer" {
           "AWS:SourceArn" = aws_cloudfront_distribution.issuer.arn
         }
       }
+      },
+      {
+        # Whoever can rewrite these two documents can mint tokens Entra trusts, so only the
+        # JWKS publisher and the named deployers may change them.
+        Sid       = "OnlyPublisherAndDeployersWrite"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = ["s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion", "s3:PutObjectAcl"]
+        Resource = [
+          "${aws_s3_bucket.issuer.arn}/.well-known/openid-configuration",
+          "${aws_s3_bucket.issuer.arn}/keys",
+        ]
+        Condition = {
+          ArnNotLike = {
+            "aws:PrincipalArn" = concat([aws_iam_role.publisher.arn], var.writer_principal_arns)
+          }
+        }
     }]
   })
+}
+
+resource "aws_s3_bucket_versioning" "issuer" {
+  bucket = aws_s3_bucket.issuer.id
+  versioning_configuration {
+    status = "Enabled"
+  }
 }
 
 resource "aws_s3_object" "discovery" {
