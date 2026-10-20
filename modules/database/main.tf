@@ -28,8 +28,9 @@ resource "aws_db_parameter_group" "main" {
   name   = "${var.name}-pg16"
   family = "postgres16"
   parameter {
-    name  = "rds.force_ssl"
-    value = "1"
+    name         = "rds.force_ssl"
+    value        = "1"
+    apply_method = "pending-reboot"
   }
   tags = local.tags
 }
