@@ -5,3 +5,40 @@ Terraform for running Cellarum on AWS, mirroring `terraform-aws-reportmate`: ECS
 Scaffold only. This is the first production target, and it is built next. The Azure module (`terraform-azurerm-cellarum`) stays a supported install target.
 
 The module stays deployment-agnostic. The caller passes the account id, region and provider configuration, and every resource name and tag comes from inputs. That way one deployment can share an AWS account with other workloads and later move to its own account without changing the module.
+
+## More host names for the web app
+
+One deployment can answer on several names: the main `host_name`, plus names that open a narrower view of the same app, such as a storefront. The app chooses the view from the request's Host header, so the `edge` module routes every extra name to the same web service as `host_name`, behind the same firewall. The API keeps its own name. Each extra name gets its own certificate, attached to the HTTPS listener beside the main one, so adding or removing a name never replaces the main certificate.
+
+List them in `extra_host_names`. A name with a `zone_id` lives in a Route 53 zone this deployment manages, and the module creates its validation record and alias record. A name without one lives in DNS someone else runs.
+
+```hcl
+module "edge" {
+  source = "./modules/edge"
+
+  host_name     = "cellarum.example.org"
+  api_host_name = "api.cellarum.example.org"
+  zone_id       = aws_route53_zone.cellarum.zone_id
+
+  extra_host_names = [
+    { name = "shop.cellarum.example.org", zone_id = aws_route53_zone.cellarum.zone_id },
+    { name = "shop.example.org" },
+  ]
+}
+```
+
+A name outside a managed zone needs these steps, because the module cannot write to that DNS and does not wait on it:
+
+1. Apply. The module requests the certificate and does not attach it yet.
+2. Read `external_dns_records` and ask whoever runs that DNS to create both records for the name: `validation` (a CNAME that proves control to ACM) and `host` (a CNAME pointing the name at the load balancer).
+3. Once ACM shows the certificate as issued, set `validated = true` on that name and apply again. The certificate then attaches to the listener and the name serves over HTTPS.
+
+Keep the validation CNAME in place afterwards, so ACM can renew the certificate.
+
+Read the records to hand over with this command.
+
+```sh
+terraform output -json external_dns_records
+```
+
+The `edge` module's outputs `web_urls` (the main host followed by each extra name) and `external_dns_records` (keyed by name, each with `validation`, `host` and `validated`) cover both cases. With `extra_host_names` left empty, the module plans exactly as before.
