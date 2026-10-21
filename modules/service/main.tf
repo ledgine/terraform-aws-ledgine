@@ -143,9 +143,17 @@ resource "aws_iam_role_policy" "execution_secrets" {
   policy = data.aws_iam_policy_document.execution_secrets.json
 }
 
-# Neither service calls AWS, so their task roles carry no permissions yet.
+# The web's task role. It carries no permissions.
 resource "aws_iam_role" "task" {
   name               = "${var.name}-task"
+  assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
+  tags               = local.tags
+}
+
+# The API's own task role, so a permission the API needs (such as reading an integration's
+# credential) is never shared with the web. Deployments attach policies to it by name.
+resource "aws_iam_role" "api_task" {
+  name               = "${var.name}-api-task"
   assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
   tags               = local.tags
 }
@@ -157,7 +165,7 @@ resource "aws_ecs_task_definition" "api" {
   cpu                      = var.api_cpu
   memory                   = var.api_memory
   execution_role_arn       = aws_iam_role.execution.arn
-  task_role_arn            = aws_iam_role.task.arn
+  task_role_arn            = aws_iam_role.api_task.arn
   runtime_platform {
     operating_system_family = "LINUX"
     cpu_architecture        = var.cpu_architecture
