@@ -200,6 +200,7 @@ resource "aws_ecs_task_definition" "api" {
 }
 
 resource "aws_ecs_task_definition" "web" {
+  skip_destroy             = true
   family                   = "${var.name}-web"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
