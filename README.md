@@ -42,3 +42,7 @@ terraform output -json external_dns_records
 ```
 
 The `edge` module's outputs `web_urls` (the main host followed by each extra name) and `external_dns_records` (keyed by name, each with `validation`, `host` and `validated`) cover both cases. With `extra_host_names` left empty, the module plans exactly as before.
+
+## API revision retention
+
+The service module retains prior API task revisions for rollback. On an existing deployment, adopt the retention setting without changing the image before releasing a new revision. Replacing a revision then leaves the previous revision registered and avoids requiring global task-deregistration authority.

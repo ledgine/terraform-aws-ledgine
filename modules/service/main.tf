@@ -159,6 +159,7 @@ resource "aws_iam_role" "api_task" {
 }
 
 resource "aws_ecs_task_definition" "api" {
+  skip_destroy             = true
   family                   = "${var.name}-api"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
