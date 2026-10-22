@@ -196,9 +196,10 @@ resource "aws_s3_object" "discovery" {
 # base64url-encoded. Terraform cannot parse a DER public key, so a small function does it
 # once at apply time and writes the result to S3.
 data "archive_file" "publisher" {
-  type        = "zip"
-  source_file = "${path.module}/publisher/publish_jwks.py"
-  output_path = "${path.module}/.publisher.zip"
+  type             = "zip"
+  source_file      = "${path.module}/publisher/publish_jwks.py"
+  output_path      = "${path.module}/.publisher.zip"
+  output_file_mode = "0644"
 }
 
 resource "aws_iam_role" "publisher" {
