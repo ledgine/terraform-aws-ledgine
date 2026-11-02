@@ -37,6 +37,15 @@ variable "api_environment" {
   type        = map(string)
   default     = {}
 }
+variable "api_secrets" {
+  description = "Extra API settings read from Secrets Manager at task start, as environment variable name to secret ARN, such as SENSITIVE_KEYS. The task execution role may read each one."
+  type        = map(string)
+  default     = {}
+  validation {
+    condition     = !contains(keys(var.api_secrets), "DATABASE_URL")
+    error_message = "DATABASE_URL comes from database_url_secret_arn."
+  }
+}
 variable "environment_label" {
   description = "CELLARUM_ENVIRONMENT shown in the web app. Empty shows no label."
   type        = string
