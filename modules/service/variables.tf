@@ -45,6 +45,18 @@ variable "api_secrets" {
     condition     = !contains(keys(var.api_secrets), "DATABASE_URL")
     error_message = "DATABASE_URL comes from database_url_secret_arn."
   }
+  validation {
+    condition = alltrue([
+      for arn in values(var.api_secrets) :
+      can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[^*?]+$", arn))
+    ])
+    error_message = "Each api_secrets value must be one full Secrets Manager secret ARN, with no wildcards."
+  }
+}
+variable "shared_execution_reads_database_url" {
+  description = "Keep the database URL readable by the shared execution role, for API task revisions registered before the API had its own execution role. Set false once no revision a deployment could roll back to uses the shared role."
+  type        = bool
+  default     = true
 }
 variable "environment_label" {
   description = "CELLARUM_ENVIRONMENT shown in the web app. Empty shows no label."

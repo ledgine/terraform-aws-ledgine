@@ -126,12 +126,18 @@ resource "aws_iam_role_policy_attachment" "execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+# The shared execution role starts the web task and a deployment's jobs, so it reads only the
+# web's secrets. The API has its own execution role below, and the API's secrets (the database
+# URL, api_secrets such as the keys for sealed fields) are readable by that role alone.
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
     actions = ["secretsmanager:GetSecretValue"]
     resources = concat(
-      [var.database_url_secret_arn, aws_secretsmanager_secret.auth.arn, var.web_client_secret_arn],
-      values(var.api_secrets),
+      [aws_secretsmanager_secret.auth.arn, var.web_client_secret_arn],
+      # Only while API task revisions from before the API's own execution role may still start,
+      # such as a circuit-breaker rollback to a retained revision. Turn it off once every
+      # revision a deployment would roll back to uses the API execution role.
+      var.shared_execution_reads_database_url ? [var.database_url_secret_arn] : [],
     )
   }
   statement {
@@ -144,6 +150,34 @@ resource "aws_iam_role_policy" "execution_secrets" {
   name   = "secrets"
   role   = aws_iam_role.execution.id
   policy = data.aws_iam_policy_document.execution_secrets.json
+}
+
+resource "aws_iam_role" "api_execution" {
+  name               = "${var.name}-api-task-execution"
+  assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
+  tags               = local.tags
+}
+
+resource "aws_iam_role_policy_attachment" "api_execution" {
+  role       = aws_iam_role.api_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+data "aws_iam_policy_document" "api_execution_secrets" {
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = concat([var.database_url_secret_arn], values(var.api_secrets))
+  }
+  statement {
+    actions   = ["kms:Decrypt"]
+    resources = [var.kms_key_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "api_execution_secrets" {
+  name   = "secrets"
+  role   = aws_iam_role.api_execution.id
+  policy = data.aws_iam_policy_document.api_execution_secrets.json
 }
 
 # The web's task role. It carries no permissions.
@@ -168,7 +202,7 @@ resource "aws_ecs_task_definition" "api" {
   network_mode             = "awsvpc"
   cpu                      = var.api_cpu
   memory                   = var.api_memory
-  execution_role_arn       = aws_iam_role.execution.arn
+  execution_role_arn       = aws_iam_role.api_execution.arn
   task_role_arn            = aws_iam_role.api_task.arn
   runtime_platform {
     operating_system_family = "LINUX"
@@ -203,6 +237,12 @@ resource "aws_ecs_task_definition" "api" {
     logConfiguration = local.log_config["api"]
   }])
   tags = local.tags
+  # A revision starts tasks as soon as the service takes it, so the role it names must already
+  # be able to pull the image and read the API's secrets.
+  depends_on = [
+    aws_iam_role_policy_attachment.api_execution,
+    aws_iam_role_policy.api_execution_secrets,
+  ]
 }
 
 resource "aws_ecs_task_definition" "web" {
