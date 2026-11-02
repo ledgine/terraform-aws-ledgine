@@ -128,8 +128,11 @@ resource "aws_iam_role_policy_attachment" "execution" {
 
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
-    actions   = ["secretsmanager:GetSecretValue"]
-    resources = [var.database_url_secret_arn, aws_secretsmanager_secret.auth.arn, var.web_client_secret_arn]
+    actions = ["secretsmanager:GetSecretValue"]
+    resources = concat(
+      [var.database_url_secret_arn, aws_secretsmanager_secret.auth.arn, var.web_client_secret_arn],
+      values(var.api_secrets),
+    )
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -176,7 +179,10 @@ resource "aws_ecs_task_definition" "api" {
     image        = var.api_image
     essential    = true
     portMappings = [{ containerPort = 8000, protocol = "tcp" }]
-    secrets      = [{ name = "DATABASE_URL", valueFrom = var.database_url_secret_arn }]
+    secrets = concat(
+      [{ name = "DATABASE_URL", valueFrom = var.database_url_secret_arn }],
+      [for k, v in var.api_secrets : { name = k, valueFrom = v }],
+    )
     environment = [for k, v in merge({
       OIDC_ISSUER               = local.issuer
       OIDC_AUDIENCE             = var.api_client_id
