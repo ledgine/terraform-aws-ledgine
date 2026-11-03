@@ -92,6 +92,8 @@ resource "aws_vpc_security_group_ingress_rule" "database_from_tasks" {
 resource "random_password" "auth" {
   length  = 48
   special = false
+  # A new rotation label makes a new session secret. Left null, the secret never changes.
+  keepers = var.web_session_secret_rotation == null ? null : { rotation = var.web_session_secret_rotation }
 }
 
 resource "aws_secretsmanager_secret" "auth" {
@@ -337,6 +339,13 @@ resource "aws_ecs_service" "web" {
     enable   = true
     rollback = true
   }
-  tags       = local.tags
-  depends_on = [aws_ecs_service.api]
+  # Web tasks read AUTH_SECRET when they start, so a rotation redeploys them, after the new
+  # value is written. Every session signed with the old secret ends.
+  force_new_deployment = var.web_session_secret_rotation != null
+  # A rotation waits for the redeploy, so an apply whose web tasks never start on the new secret
+  # fails instead of finishing on a rolled-back deployment.
+  wait_for_steady_state = var.web_session_secret_rotation != null
+  triggers              = var.web_session_secret_rotation == null ? {} : { web_session_secret_rotation = var.web_session_secret_rotation }
+  tags                  = local.tags
+  depends_on            = [aws_ecs_service.api, aws_secretsmanager_secret_version.auth]
 }
