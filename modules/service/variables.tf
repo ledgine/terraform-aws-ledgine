@@ -53,6 +53,11 @@ variable "api_secrets" {
     error_message = "Each api_secrets value must be one full Secrets Manager secret ARN, with no wildcards."
   }
 }
+variable "web_session_secret_rotation" {
+  description = "A label for the web session secret. Changing it generates a new secret and redeploys the web service, which signs everyone out. Left null, the secret is never rotated."
+  type        = string
+  default     = null
+}
 variable "shared_execution_reads_database_url" {
   description = "Keep the database URL readable by the shared execution role, for API task revisions registered before the API had its own execution role. Set false once no revision a deployment could roll back to uses the shared role."
   type        = bool
