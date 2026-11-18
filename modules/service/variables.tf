@@ -53,6 +53,11 @@ variable "api_secrets" {
     error_message = "Each api_secrets value must be one full Secrets Manager secret ARN, with no wildcards."
   }
 }
+variable "web_sign_in_follows_host" {
+  description = "Sign in on whichever host a request came to, for a web app that answers on several names (the edge module's extra_host_names, each opened as a site). The web task then gets WEB_URL = web_url and no AUTH_URL, so the app serves web_url and the hosts with an active site, and each host's callback must be registered with Entra. Left false, AUTH_URL = web_url and sign-in stays on that one address."
+  type        = bool
+  default     = false
+}
 variable "web_session_secret_rotation" {
   description = "A label for the web session secret. Changing it generates a new secret and redeploys the web service, which signs everyone out. Left null, the secret is never rotated."
   type        = string
