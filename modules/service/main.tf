@@ -269,17 +269,18 @@ resource "aws_ecs_task_definition" "web" {
       { name = "AUTH_SECRET", valueFrom = aws_secretsmanager_secret.auth.arn },
       { name = "AUTH_MICROSOFT_ENTRA_ID_SECRET", valueFrom = var.web_client_secret_arn },
     ]
-    environment = [for k, v in {
+    # Sign-in follows the host (web_sign_in_follows_host): WEB_URL names the deployment's own
+    # address and AUTH_URL is left unset; otherwise AUTH_URL pins sign-in to web_url.
+    environment = [for k, v in merge(var.web_sign_in_follows_host ? { WEB_URL = var.web_url } : { AUTH_URL = var.web_url }, {
       API_URL                        = var.api_url
       AUTH_TRUST_HOST                = "true"
-      AUTH_URL                       = var.web_url
       CELLARUM_DEV_LOGIN             = "false"
       AUTH_MICROSOFT_ENTRA_ID_ID     = var.web_client_id
       AUTH_MICROSOFT_ENTRA_ID_ISSUER = local.issuer
       CELLARUM_API_SCOPE             = "api://${var.api_client_id}/access_as_user"
       CELLARUM_ENVIRONMENT           = var.environment_label
       CELLARUM_TIME_ZONE             = var.time_zone
-    } : { name = k, value = v }]
+    }) : { name = k, value = v }]
     logConfiguration = local.log_config["web"]
   }])
   tags = local.tags

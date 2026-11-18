@@ -45,6 +45,8 @@ terraform output -json external_dns_records
 
 The `edge` module's outputs `web_urls` (the main host followed by each extra name) and `external_dns_records` (keyed by name, each with `validation`, `host` and `validated`) cover both cases. With `extra_host_names` left empty, the module plans exactly as before.
 
+To sign in on each extra name rather than on `host_name` alone, set `web_sign_in_follows_host = true` on the `service` module. The web task then gets `WEB_URL` instead of `AUTH_URL`, so the app serves its main address and every host with an active site, and sends people back to the host they signed in on. Register each name's `https://<name>/api/auth/callback/microsoft-entra-id` with the identity provider first. Left false, sign-in stays on `web_url`.
+
 ## API revision retention
 
 The service module retains prior API task revisions for rollback. On an existing deployment, adopt the retention setting without changing the image before releasing a new revision. Replacing a revision then leaves the previous revision registered and avoids requiring global task-deregistration authority.
