@@ -4,7 +4,7 @@
 
 Terraform for running Cellarum on AWS, mirroring `terraform-aws-reportmate`: ECS Fargate for the API, workers and web app, RDS Postgres 16, S3 for files, Secrets Manager, and an ALB in front. Same container images as the Azure and Docker targets; only this module differs.
 
-The repository contains foundation, database, service, edge and OIDC issuer components. Consumers compose them with their own providers, state and deployment inputs. Azure deployment source lives in `terraform-azurerm-cellarum`.
+The repository contains foundation, database, service, edge, okay-to-pay and OIDC issuer components. Consumers compose them with their own providers, state and deployment inputs. Azure deployment source lives in `terraform-azurerm-cellarum`.
 
 The module stays deployment-agnostic. The caller passes the account id, region and provider configuration, and every resource name and tag comes from inputs. That way one deployment can share an AWS account with other workloads and later move to its own account without changing the module.
 
@@ -46,6 +46,23 @@ terraform output -json external_dns_records
 The `edge` module's outputs `web_urls` (the main host followed by each extra name) and `external_dns_records` (keyed by name, each with `validation`, `host` and `validated`) cover both cases. With `extra_host_names` left empty, the module plans exactly as before.
 
 To sign in on each extra name rather than on `host_name` alone, set `web_sign_in_follows_host = true` on the `service` module. The web task then gets `WEB_URL` instead of `AUTH_URL`, so the app serves its main address and every host with an active site, and sends people back to the host they signed in on. Register each name's `https://<name>/api/auth/callback/microsoft-entra-id` with the identity provider first. Left false, sign-in stays on `web_url`.
+
+## Scheduled okay-to-pay pass
+
+The `okay-to-pay` module runs the API image's own okay-to-pay command for one domain, in its own task. Its mail and Teams settings belong to that task alone, so turning them on starts no other email or card; the API's delivery settings do not change. Everything is off by default, with separate switches:
+
+- `mail_enabled` lets the pass send through Microsoft Graph as the one mailbox in `mail.from`.
+- `teams_enabled` lets the pass write cards for held purchases, and adds a second task that posts them. Cards for holds made through the API need Teams on the API too.
+- `schedule_enabled` starts the clock. It needs `mail_enabled`, `handover_verified` and at least one entry in `alert_subscriptions`.
+- Each flow's mode stays in the app.
+
+Create the module with delivery off first, because an issuer's key policy can only name roles that already exist. Then create one `oidc-issuer` for mail and another for Teams, with the matching role from `task_role_arns` as each one's only signer.
+
+Limit the mail application to its one mailbox with Exchange role-based access control for applications. Do not also grant it Microsoft Graph's `Mail.Send` in Entra: that grant covers every mailbox, and the two add together. To avoid needing Send As, set `mail.from` to the same address the sign-offs are sent from.
+
+Every failed run is sent to the alert topic, including a task that cannot start. Once the schedule is on, so is no finished pass for three intervals. Runs may overlap; the app's delivery claims stop the same sign-off being sent twice. While a flow's mode is on and the API's mail is off, do not dispatch sign-offs through the API: it would try to send them and record the failures.
+
+Give the API the same `OWN_PAYEES` and `LESSOR_PAYEES` values through the `service` module's `api_environment`.
 
 ## API revision retention
 
