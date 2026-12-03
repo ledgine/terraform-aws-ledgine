@@ -10,7 +10,7 @@ The module stays deployment-agnostic. The caller passes the account id, region a
 
 ## Names kept from before the rename
 
-The product was called Cellarum before it became Ledgine. Resource names come from the `name` prefix input, and the database name and user from `database_name` and `database_username`. Their defaults are unchanged, because changing any of them renames or replaces a deployed resource. New installs can set `ledgine` for all of them. The `app` tag still defaults to `cellarum` for the same reason, and the API container still reads `CELLARUM_*` environment variables until the API adds `LEDGINE_*` names.
+The product was called Cellarum before it became Ledgine. Resource names come from the `name` prefix input, and the database name and user from `database_name` and `database_username`. Their defaults are unchanged, because changing any of them renames or replaces a deployed resource. New installs can set `ledgine` for all of them. The `app` tag still defaults to `cellarum` for the same reason, and the containers still receive `CELLARUM_*` environment variable names, which the current web app and API tools read after the `LEDGINE_*` ones.
 
 ## More host names for the web app
 
