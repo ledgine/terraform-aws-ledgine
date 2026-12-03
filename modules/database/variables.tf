@@ -3,6 +3,20 @@ variable "app_tag" {
   type    = string
   default = "cellarum"
 }
+variable "database_identifier" {
+  description = "RDS instance identifier. Defaults to name. Setting it separately keeps the existing resource names, database name, and master username independent of the instance identifier."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.database_identifier == null ? true : (
+      can(regex("^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$", var.database_identifier)) &&
+      !can(regex("--", var.database_identifier))
+    )
+    error_message = "The RDS identifier must use lowercase letters, digits or single hyphens, start with a letter, and end with a letter or digit."
+  }
+}
+
 variable "database_name" {
   description = "Name of the initial database. Changing it on an existing instance replaces the instance, so the default stays as it was before the rename to Ledgine. New installs can set ledgine."
   type        = string
