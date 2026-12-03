@@ -41,7 +41,7 @@ resource "random_password" "database" {
 }
 
 resource "aws_db_instance" "main" {
-  identifier                      = var.name
+  identifier                      = var.database_identifier == null ? var.name : var.database_identifier
   engine                          = "postgres"
   engine_version                  = var.engine_version
   instance_class                  = var.instance_class
@@ -69,6 +69,8 @@ resource "aws_db_instance" "main" {
 }
 
 # The API reads its connection string from here. ssl=require matches rds.force_ssl.
+# After an in-place identifier change, refresh and plan this secret version once the new
+# endpoint is available. A running consumer that loaded the prior value needs a restart.
 resource "aws_secretsmanager_secret" "database_url" {
   name       = "/${var.name}/database-url"
   kms_key_id = var.kms_key_arn
