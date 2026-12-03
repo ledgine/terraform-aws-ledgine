@@ -1,6 +1,6 @@
-# Cellarum AWS Terraform wiki
+# Ledgine AWS Terraform wiki
 
-This repository contains reusable Terraform components for Cellarum on AWS. A deployment composes these components with its own provider configuration, state, inputs and reviewed release process.
+This repository contains reusable Terraform components for Ledgine on AWS. A deployment composes these components with its own provider configuration, state, inputs and reviewed release process.
 
 ## Component map
 
@@ -14,7 +14,7 @@ This repository contains reusable Terraform components for Cellarum on AWS. A de
 
 ## Architecture and ownership
 
-The components target the Cellarum container architecture: application services, database, file storage, edge access and supporting identity infrastructure. Read each component's variables, resources and outputs for its implemented surface.
+The components target the Ledgine container architecture: application services, database, file storage, edge access and supporting identity infrastructure. Read each component's variables, resources and outputs for its implemented surface.
 
 Account, region, provider settings, resource names and tags are deployment inputs. State, real inventories, secret values and organization-specific delivery details stay with the consuming deployment. The reusable source does not establish which revision is running in any environment.
 

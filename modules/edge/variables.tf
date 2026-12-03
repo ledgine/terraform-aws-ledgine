@@ -4,7 +4,7 @@ variable "app_tag" {
   default = "cellarum"
 }
 variable "host_name" {
-  description = "The web app's name, such as cellarum.example.org."
+  description = "The web app's name, such as ledgine.example.org."
   type        = string
 }
 variable "zone_id" { type = string }
@@ -25,7 +25,7 @@ variable "tags" {
   default = {}
 }
 variable "api_host_name" {
-  description = "The API's name, resolving to the internal load balancer, such as api.cellarum.example.org."
+  description = "The API's name, resolving to the internal load balancer, such as api.ledgine.example.org."
   type        = string
 }
 variable "api_public" {

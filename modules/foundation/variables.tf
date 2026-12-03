@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Prefix for every resource name, such as cellarum."
+  description = "Prefix for every resource name, such as ledgine. Existing deployments keep their current prefix, because changing it renames and replaces resources."
   type        = string
 }
 
