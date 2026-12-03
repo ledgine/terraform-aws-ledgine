@@ -50,8 +50,8 @@ resource "aws_db_instance" "main" {
   storage_type                    = "gp3"
   storage_encrypted               = true
   kms_key_id                      = var.kms_key_arn
-  db_name                         = "cellarum"
-  username                        = "cellarum"
+  db_name                         = var.database_name
+  username                        = var.database_username
   password                        = random_password.database.result
   db_subnet_group_name            = aws_db_subnet_group.main.name
   parameter_group_name            = aws_db_parameter_group.main.name
@@ -77,5 +77,5 @@ resource "aws_secretsmanager_secret" "database_url" {
 
 resource "aws_secretsmanager_secret_version" "database_url" {
   secret_id     = aws_secretsmanager_secret.database_url.id
-  secret_string = "postgresql+asyncpg://cellarum:${random_password.database.result}@${aws_db_instance.main.address}:${aws_db_instance.main.port}/cellarum?ssl=require"
+  secret_string = "postgresql+asyncpg://${var.database_username}:${random_password.database.result}@${aws_db_instance.main.address}:${aws_db_instance.main.port}/${var.database_name}?ssl=require"
 }

@@ -1,12 +1,16 @@
-# Cellarum on AWS
+# Ledgine on AWS
 
 [Repository wiki](wiki/README.md)
 
-Terraform for running Cellarum on AWS, mirroring `terraform-aws-reportmate`: ECS Fargate for the API, workers and web app, RDS Postgres 16, S3 for files, Secrets Manager, and an ALB in front. Same container images as the Azure and Docker targets; only this module differs.
+Terraform for running Ledgine on AWS, mirroring `terraform-aws-reportmate`: ECS Fargate for the API, workers and web app, RDS Postgres 16, S3 for files, Secrets Manager, and an ALB in front. Same container images as the Azure and Docker targets; only this module differs.
 
-The repository contains foundation, database, service, edge and OIDC issuer components. Consumers compose them with their own providers, state and deployment inputs. Azure deployment source lives in `terraform-azurerm-cellarum`.
+The repository contains foundation, database, service, edge and OIDC issuer components. Consumers compose them with their own providers, state and deployment inputs. Azure deployment source lives in `terraform-azurerm-ledgine`.
 
 The module stays deployment-agnostic. The caller passes the account id, region and provider configuration, and every resource name and tag comes from inputs. That way one deployment can share an AWS account with other workloads and later move to its own account without changing the module.
+
+## Names kept from before the rename
+
+The product was called Cellarum before it became Ledgine. Resource names come from the `name` prefix input, and the database name and user from `database_name` and `database_username`. Their defaults are unchanged, because changing any of them renames or replaces a deployed resource. New installs can set `ledgine` for all of them. The `app` tag still defaults to `cellarum` for the same reason, and the API container still reads `CELLARUM_*` environment variables until the API adds `LEDGINE_*` names.
 
 ## More host names for the web app
 
@@ -18,12 +22,12 @@ List them in `extra_host_names`. A name with a `zone_id` lives in a Route 53 zon
 module "edge" {
   source = "./modules/edge"
 
-  host_name     = "cellarum.example.org"
-  api_host_name = "api.cellarum.example.org"
-  zone_id       = aws_route53_zone.cellarum.zone_id
+  host_name     = "ledgine.example.org"
+  api_host_name = "api.ledgine.example.org"
+  zone_id       = aws_route53_zone.ledgine.zone_id
 
   extra_host_names = [
-    { name = "shop.cellarum.example.org", zone_id = aws_route53_zone.cellarum.zone_id },
+    { name = "shop.ledgine.example.org", zone_id = aws_route53_zone.ledgine.zone_id },
     { name = "shop.example.org" },
   ]
 }

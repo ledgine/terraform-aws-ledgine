@@ -69,7 +69,7 @@ variable "shared_execution_reads_database_url" {
   default     = true
 }
 variable "environment_label" {
-  description = "CELLARUM_ENVIRONMENT shown in the web app. Empty shows no label."
+  description = "CELLARUM_ENVIRONMENT (to become LEDGINE_ENVIRONMENT) shown in the web app. Empty shows no label."
   type        = string
   default     = ""
 }

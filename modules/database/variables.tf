@@ -3,6 +3,18 @@ variable "app_tag" {
   type    = string
   default = "cellarum"
 }
+variable "database_name" {
+  description = "Name of the initial database. Changing it on an existing instance replaces the instance, so the default stays as it was before the rename to Ledgine. New installs can set ledgine."
+  type        = string
+  default     = "cellarum"
+}
+
+variable "database_username" {
+  description = "Master user name. Changing it on an existing instance replaces the instance, so the default stays as it was before the rename to Ledgine. New installs can set ledgine."
+  type        = string
+  default     = "cellarum"
+}
+
 variable "vpc_id" { type = string }
 variable "subnet_ids" {
   description = "Private subnets with no route out."
