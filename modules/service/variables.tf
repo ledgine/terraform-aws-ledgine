@@ -68,8 +68,13 @@ variable "shared_execution_reads_database_url" {
   type        = bool
   default     = true
 }
+variable "web_legacy_environment_names" {
+  description = "Also write the former CELLARUM_* settings for web images that predate LEDGINE_* support. Set false once the web images you may deploy or roll back to read LEDGINE_*."
+  type        = bool
+  default     = true
+}
 variable "environment_label" {
-  description = "The environment label (CELLARUM_ENVIRONMENT, which the web app reads after LEDGINE_ENVIRONMENT) shown in the web app. Empty shows no label."
+  description = "The environment label (LEDGINE_ENVIRONMENT) shown in the web app. Empty shows no label."
   type        = string
   default     = ""
 }
