@@ -8,9 +8,20 @@ The repository contains foundation, database, service, edge and OIDC issuer comp
 
 The module stays deployment-agnostic. The caller passes the account id, region and provider configuration, and every resource name and tag comes from inputs. That way one deployment can share an AWS account with other workloads and later move to its own account without changing the module.
 
-## Names kept from before the rename
+## First-install names
 
-The product was called Cellarum before it became Ledgine. Resource names come from the `name` prefix input, and the database name and user from `database_name` and `database_username`. Their defaults are unchanged, because changing any of them renames or replaces a deployed resource. New installs can set `ledgine` for all of them. Existing deployments can keep their `app_tag` value, which defaults to `cellarum`.
+Set these arguments in the caller's module blocks. The `app_tag` input supplies the `app`
+tag and takes precedence over `tags.app`.
+
+| Module | Arguments for a new Ledgine deployment |
+| --- | --- |
+| `foundation`, `database`, `edge`, `service` | `name = "ledgine"` and `app_tag = "ledgine"` |
+| `database` | `database_name = "ledgine"` and `database_username = "ledgine"` |
+
+Use a new state for a first install. For an existing deployment, keep its state key and current
+names, database user and app tag when upgrading. Changing those inputs can replace resources or
+change access policies that depend on the tag. The implicit database names and app tags still
+resolve to `cellarum` for deployed consumers that relied on the original defaults.
 
 The service module configures the web container with `LEDGINE_*` names. By default it also supplies matching `CELLARUM_*` settings for older web images. Set `web_legacy_environment_names = false` when every web image you may deploy or roll back to reads `LEDGINE_*`. Pass API settings through `api_environment`.
 

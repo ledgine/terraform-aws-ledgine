@@ -78,10 +78,21 @@ run "ledgine_only_images_keep_sign_in_controls" {
   command = plan
 
   variables {
+    name                         = "ledgine"
+    app_tag                      = "ledgine"
     web_legacy_environment_names = false
     web_sign_in_follows_host     = true
   }
 
+  assert {
+    condition = (
+      aws_ecs_cluster.main.name == "ledgine" &&
+      aws_ecs_cluster.main.tags["app"] == "ledgine" &&
+      aws_ecs_task_definition.web.family == "ledgine-web" &&
+      aws_ecs_task_definition.api.family == "ledgine-api"
+    )
+    error_message = "First-install inputs must set the Ledgine cluster name, task families, and app tag."
+  }
   assert {
     condition = {
       for env in jsondecode(aws_ecs_task_definition.web.container_definitions)[0].environment :
