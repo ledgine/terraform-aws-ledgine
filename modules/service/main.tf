@@ -9,8 +9,14 @@ terraform {
 data "aws_region" "current" {}
 
 locals {
-  tags      = merge(var.tags, { app = var.app_tag })
-  issuer    = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
+  tags   = merge(var.tags, { app = var.app_tag })
+  issuer = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
+  web_settings = {
+    DEV_LOGIN   = "false"
+    API_SCOPE   = "api://${var.api_client_id}/access_as_user"
+    ENVIRONMENT = var.environment_label
+    TIME_ZONE   = var.time_zone
+  }
   log_group = { for k in ["api", "web"] : k => "/${var.name}/${k}" }
   log_config = { for k, g in local.log_group : k => {
     logDriver = "awslogs"
@@ -271,16 +277,17 @@ resource "aws_ecs_task_definition" "web" {
     ]
     # Sign-in follows the host (web_sign_in_follows_host): WEB_URL names the deployment's own
     # address and AUTH_URL is left unset; otherwise AUTH_URL pins sign-in to web_url.
-    environment = [for k, v in merge(var.web_sign_in_follows_host ? { WEB_URL = var.web_url } : { AUTH_URL = var.web_url }, {
-      API_URL                        = var.api_url
-      AUTH_TRUST_HOST                = "true"
-      CELLARUM_DEV_LOGIN             = "false"
-      AUTH_MICROSOFT_ENTRA_ID_ID     = var.web_client_id
-      AUTH_MICROSOFT_ENTRA_ID_ISSUER = local.issuer
-      CELLARUM_API_SCOPE             = "api://${var.api_client_id}/access_as_user"
-      CELLARUM_ENVIRONMENT           = var.environment_label
-      CELLARUM_TIME_ZONE             = var.time_zone
-    }) : { name = k, value = v }]
+    environment = [for name, value in merge(
+      var.web_sign_in_follows_host ? { WEB_URL = var.web_url } : { AUTH_URL = var.web_url },
+      {
+        API_URL                        = var.api_url
+        AUTH_TRUST_HOST                = "true"
+        AUTH_MICROSOFT_ENTRA_ID_ID     = var.web_client_id
+        AUTH_MICROSOFT_ENTRA_ID_ISSUER = local.issuer
+      },
+      { for key, value in local.web_settings : "LEDGINE_${key}" => value },
+      var.web_legacy_environment_names ? { for key, value in local.web_settings : "CELLARUM_${key}" => value } : {},
+    ) : { name = name, value = value }]
     logConfiguration = local.log_config["web"]
   }])
   tags = local.tags
