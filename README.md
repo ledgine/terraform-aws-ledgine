@@ -23,6 +23,11 @@ names, database user and app tag when upgrading. Changing those inputs can repla
 change access policies that depend on the tag. The implicit database names and app tags still
 resolve to `cellarum` for deployed consumers that relied on the original defaults.
 
+`database_identifier` defaults to the database module's `name`. Set it explicitly when the RDS
+instance identifier needs to differ from the deployment name. The initial database name and
+master username are separate inputs. Review the saved plan and the endpoint change before
+updating an existing instance identifier.
+
 The service module configures the web container with `LEDGINE_*` names. By default it also supplies matching `CELLARUM_*` settings for older web images. Set `web_legacy_environment_names = false` when every web image you may deploy or roll back to reads `LEDGINE_*`. Pass API settings through `api_environment`.
 
 ## More host names for the web app
@@ -35,9 +40,14 @@ List them in `extra_host_names`. A name with a `zone_id` lives in a Route 53 zon
 module "edge" {
   source = "./modules/edge"
 
-  host_name     = "ledgine.example.org"
-  api_host_name = "api.ledgine.example.org"
-  zone_id       = aws_route53_zone.ledgine.zone_id
+  name              = "ledgine"
+  app_tag           = "ledgine"
+  host_name         = "ledgine.example.org"
+  api_host_name     = "api.ledgine.example.org"
+  zone_id           = aws_route53_zone.ledgine.zone_id
+  vpc_id            = var.vpc_id
+  vpc_cidr          = var.vpc_cidr
+  public_subnet_ids = var.public_subnet_ids
 
   extra_host_names = [
     { name = "shop.ledgine.example.org", zone_id = aws_route53_zone.ledgine.zone_id },
