@@ -2,7 +2,13 @@
 
 [Repository wiki](wiki/README.md)
 
-Terraform for running Ledgine on AWS, mirroring `terraform-aws-reportmate`: ECS Fargate for the API, workers and web app, RDS Postgres 16, S3 for files, Secrets Manager, and an ALB in front. Same container images as the Azure and Docker targets; only this module differs.
+**Part of [Ledgine](https://github.com/ledgine): one ledger for what you hold, one engine for what you run.** Terraform to run Ledgine on AWS.
+
+**Quick start.** Compose the modules with your own providers, state and inputs. The sections below describe each component.
+
+**Related repositories.** [API](https://github.com/ledgine/ledgine-api) · [Web app](https://github.com/ledgine/ledgine-app-web) · [MCP server](https://github.com/ledgine/ledgine-mcp) · [CLI](https://github.com/ledgine/ledgine-cli) · [Mac app](https://github.com/ledgine/ledgine-app-swift) · [Windows app](https://github.com/ledgine/ledgine-app-csharp) · [Self-hosted Docker](https://github.com/ledgine/selfhosted-docker-ledgine) · [Azure Terraform](https://github.com/ledgine/terraform-azurerm-ledgine) · [Organization profile and architecture](https://github.com/ledgine/.github)
+
+Terraform for running Ledgine on AWS: ECS Fargate for the API, workers and web app, RDS Postgres 16, S3 for files, Secrets Manager, and an ALB in front. Same container images as the Azure and Docker targets; only this module differs.
 
 The repository contains foundation, database, service, edge and OIDC issuer components. Consumers compose them with their own providers, state and deployment inputs. Azure deployment source lives in `terraform-azurerm-ledgine`.
 
