@@ -53,6 +53,23 @@ variable "api_secrets" {
     error_message = "Each api_secrets value must be one full Secrets Manager secret ARN, with no wildcards."
   }
 }
+variable "web_environment" {
+  description = "Extra web app settings, such as LEDGINE_ENVIRONMENT. Left empty, the web task is unchanged."
+  type        = map(string)
+  default     = {}
+}
+variable "web_secrets" {
+  description = "Extra web app settings read from Secrets Manager at task start, as environment variable name to secret ARN, such as LEDGINE_DEMO_API_KEY. The shared task execution role may read each one."
+  type        = map(string)
+  default     = {}
+  validation {
+    condition = alltrue([
+      for arn in values(var.web_secrets) :
+      can(regex("^arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[^*?]+$", arn))
+    ])
+    error_message = "Each web_secrets value must be one full Secrets Manager secret ARN, with no wildcards."
+  }
+}
 variable "web_sign_in_follows_host" {
   description = "Sign in on whichever host a request came to, for a web app that answers on several names (the edge module's extra_host_names, each opened as a site). The web task then gets WEB_URL = web_url and no AUTH_URL, so the app serves web_url and the hosts with an active site, and each host's callback must be registered with Entra. Left false, AUTH_URL = web_url and sign-in stays on that one address."
   type        = bool

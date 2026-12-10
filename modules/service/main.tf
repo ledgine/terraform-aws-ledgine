@@ -142,6 +142,7 @@ data "aws_iam_policy_document" "execution_secrets" {
     actions = ["secretsmanager:GetSecretValue"]
     resources = concat(
       [aws_secretsmanager_secret.auth.arn, var.web_client_secret_arn],
+      values(var.web_secrets),
       # Only while API task revisions from before the API's own execution role may still start,
       # such as a circuit-breaker rollback to a retained revision. Turn it off once every
       # revision a deployment would roll back to uses the API execution role.
@@ -271,10 +272,10 @@ resource "aws_ecs_task_definition" "web" {
     image        = var.web_image
     essential    = true
     portMappings = [{ containerPort = 3000, protocol = "tcp" }]
-    secrets = [
+    secrets = concat([
       { name = "AUTH_SECRET", valueFrom = aws_secretsmanager_secret.auth.arn },
       { name = "AUTH_MICROSOFT_ENTRA_ID_SECRET", valueFrom = var.web_client_secret_arn },
-    ]
+    ], [for name, arn in var.web_secrets : { name = name, valueFrom = arn }])
     # Sign-in follows the host (web_sign_in_follows_host): WEB_URL names the deployment's own
     # address and AUTH_URL is left unset; otherwise AUTH_URL pins sign-in to web_url.
     environment = [for name, value in merge(
@@ -287,6 +288,7 @@ resource "aws_ecs_task_definition" "web" {
       },
       { for key, value in local.web_settings : "LEDGINE_${key}" => value },
       var.web_legacy_environment_names ? { for key, value in local.web_settings : "CELLARUM_${key}" => value } : {},
+      var.web_environment,
     ) : { name = name, value = value }]
     logConfiguration = local.log_config["web"]
   }])
