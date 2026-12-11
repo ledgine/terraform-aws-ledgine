@@ -7,25 +7,32 @@ terraform {
 }
 
 locals {
+  n = {
+    security_group      = coalesce(var.names.security_group, "${var.name}-database")
+    subnet_group        = coalesce(var.names.subnet_group, var.name)
+    parameter_group     = coalesce(var.names.parameter_group, "${var.name}-pg16")
+    final_snapshot      = coalesce(var.names.final_snapshot, "${var.name}-final")
+    database_url_secret = coalesce(var.names.database_url_secret, "/${var.name}/database-url")
+  }
   tags = merge(var.tags, { app = var.app_tag })
 }
 
 # The database accepts connections only through rules the service adds against this group.
 resource "aws_security_group" "database" {
-  name        = "${var.name}-database"
+  name        = local.n.security_group
   description = "${var.name} PostgreSQL"
   vpc_id      = var.vpc_id
-  tags        = merge(local.tags, { Name = "${var.name}-database" })
+  tags        = merge(local.tags, { Name = local.n.security_group })
 }
 
 resource "aws_db_subnet_group" "main" {
-  name       = var.name
+  name       = local.n.subnet_group
   subnet_ids = var.subnet_ids
   tags       = local.tags
 }
 
 resource "aws_db_parameter_group" "main" {
-  name   = "${var.name}-pg16"
+  name   = local.n.parameter_group
   family = "postgres16"
   parameter {
     name         = "rds.force_ssl"
@@ -62,7 +69,7 @@ resource "aws_db_instance" "main" {
   copy_tags_to_snapshot           = true
   deletion_protection             = var.deletion_protection
   skip_final_snapshot             = false
-  final_snapshot_identifier       = "${var.name}-final"
+  final_snapshot_identifier       = local.n.final_snapshot
   auto_minor_version_upgrade      = true
   enabled_cloudwatch_logs_exports = ["postgresql"]
   tags                            = local.tags
@@ -72,7 +79,7 @@ resource "aws_db_instance" "main" {
 # After an in-place identifier change, refresh and plan this secret version once the new
 # endpoint is available. A running consumer that loaded the prior value needs a restart.
 resource "aws_secretsmanager_secret" "database_url" {
-  name       = "/${var.name}/database-url"
+  name       = local.n.database_url_secret
   kms_key_id = var.kms_key_arn
   tags       = local.tags
 }

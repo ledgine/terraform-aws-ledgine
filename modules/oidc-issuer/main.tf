@@ -4,7 +4,12 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  bucket_name = "${var.name}-oidc-issuer-${data.aws_caller_identity.current.account_id}"
+  n = {
+    bucket                = coalesce(var.names.bucket, "${var.name}-oidc-issuer-${data.aws_caller_identity.current.account_id}")
+    kms_alias             = coalesce(var.names.kms_alias, "alias/${var.name}-oidc-signing")
+    origin_access_control = coalesce(var.names.origin_access_control, "${var.name}-oidc-issuer")
+    publisher             = coalesce(var.names.publisher, "${var.name}-oidc-publisher")
+  }
 
   # Entra fetches "<issuer>/.well-known/openid-configuration", so the issuer must be the
   # exact HTTPS origin serving those objects.
@@ -56,19 +61,19 @@ data "aws_iam_policy_document" "signing" {
     resources = ["*"]
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${var.name}-oidc-publisher"]
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/${local.n.publisher}"]
     }
   }
 }
 
 resource "aws_kms_alias" "signing" {
-  name          = "alias/${var.name}-oidc-signing"
+  name          = local.n.kms_alias
   target_key_id = aws_kms_key.signing.key_id
 }
 
 # ── Published documents ───────────────────────────────────────────────────────
 resource "aws_s3_bucket" "issuer" {
-  bucket = local.bucket_name
+  bucket = local.n.bucket
   tags   = var.tags
 }
 
@@ -82,7 +87,7 @@ resource "aws_s3_bucket_public_access_block" "issuer" {
 }
 
 resource "aws_cloudfront_origin_access_control" "issuer" {
-  name                              = "${var.name}-oidc-issuer"
+  name                              = local.n.origin_access_control
   description                       = "Reads the OIDC discovery document and JWKS for ${var.name}."
   origin_access_control_origin_type = "s3"
   signing_behavior                  = "always"
@@ -203,7 +208,7 @@ data "archive_file" "publisher" {
 }
 
 resource "aws_iam_role" "publisher" {
-  name = "${var.name}-oidc-publisher"
+  name = local.n.publisher
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -243,7 +248,7 @@ resource "aws_iam_role_policy" "publisher" {
 }
 
 resource "aws_lambda_function" "publisher" {
-  function_name    = "${var.name}-oidc-publisher"
+  function_name    = local.n.publisher
   role             = aws_iam_role.publisher.arn
   handler          = "publish_jwks.handler"
   runtime          = "python3.12"

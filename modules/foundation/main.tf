@@ -10,6 +10,16 @@ data "aws_availability_zones" "available" {
 }
 
 locals {
+  n = {
+    kms_alias             = coalesce(var.names.kms_alias, "alias/${var.name}")
+    vpc                   = coalesce(var.names.vpc, var.name)
+    internet_gateway      = coalesce(var.names.internet_gateway, var.name)
+    public_subnet_prefix  = coalesce(var.names.public_subnet_prefix, "${var.name}-public")
+    private_subnet_prefix = coalesce(var.names.private_subnet_prefix, "${var.name}-private")
+    public_route_table    = coalesce(var.names.public_route_table, "${var.name}-public")
+    private_route_table   = coalesce(var.names.private_route_table, "${var.name}-private")
+    ecr_prefix            = coalesce(var.names.ecr_prefix, var.name)
+  }
   azs  = slice(data.aws_availability_zones.available.names, 0, 2)
   tags = merge(var.tags, { app = var.app_tag })
 }
@@ -22,7 +32,7 @@ resource "aws_kms_key" "main" {
 }
 
 resource "aws_kms_alias" "main" {
-  name          = "alias/${var.name}"
+  name          = local.n.kms_alias
   target_key_id = aws_kms_key.main.key_id
 }
 
@@ -33,12 +43,12 @@ resource "aws_vpc" "main" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
-  tags                 = merge(local.tags, { Name = var.name })
+  tags                 = merge(local.tags, { Name = local.n.vpc })
 }
 
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
-  tags   = merge(local.tags, { Name = var.name })
+  tags   = merge(local.tags, { Name = local.n.internet_gateway })
 }
 
 resource "aws_subnet" "public" {
@@ -47,7 +57,7 @@ resource "aws_subnet" "public" {
   cidr_block              = cidrsubnet(var.vpc_cidr, 4, count.index)
   availability_zone       = local.azs[count.index]
   map_public_ip_on_launch = false
-  tags                    = merge(local.tags, { Name = "${var.name}-public-${count.index}", tier = "public" })
+  tags                    = merge(local.tags, { Name = "${local.n.public_subnet_prefix}-${count.index}", tier = "public" })
 }
 
 resource "aws_subnet" "private" {
@@ -55,7 +65,7 @@ resource "aws_subnet" "private" {
   vpc_id            = aws_vpc.main.id
   cidr_block        = cidrsubnet(var.vpc_cidr, 4, count.index + 8)
   availability_zone = local.azs[count.index]
-  tags              = merge(local.tags, { Name = "${var.name}-private-${count.index}", tier = "private" })
+  tags              = merge(local.tags, { Name = "${local.n.private_subnet_prefix}-${count.index}", tier = "private" })
 }
 
 resource "aws_route_table" "public" {
@@ -64,7 +74,7 @@ resource "aws_route_table" "public" {
     cidr_block = "0.0.0.0/0"
     gateway_id = aws_internet_gateway.main.id
   }
-  tags = merge(local.tags, { Name = "${var.name}-public" })
+  tags = merge(local.tags, { Name = local.n.public_route_table })
 }
 
 resource "aws_route_table_association" "public" {
@@ -75,7 +85,7 @@ resource "aws_route_table_association" "public" {
 
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.main.id
-  tags   = merge(local.tags, { Name = "${var.name}-private" })
+  tags   = merge(local.tags, { Name = local.n.private_route_table })
 }
 
 resource "aws_route_table_association" "private" {
@@ -86,7 +96,7 @@ resource "aws_route_table_association" "private" {
 
 resource "aws_ecr_repository" "image" {
   for_each             = toset(var.repositories)
-  name                 = "${var.name}/${each.key}"
+  name                 = "${local.n.ecr_prefix}/${each.key}"
   image_tag_mutability = "IMMUTABLE"
   force_delete         = false
   encryption_configuration {

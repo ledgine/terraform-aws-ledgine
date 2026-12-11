@@ -34,3 +34,39 @@ variable "repositories" {
   type        = list(string)
   default     = ["api", "web"]
 }
+
+variable "names" {
+  description = <<-EOT
+    Per-resource names for the foundation module: kms_alias (including the alias/ prefix), vpc, internet_gateway, public_subnet_prefix, private_subnet_prefix, public_route_table, private_route_table and ecr_prefix. The Name tags use these names.
+    Every field is optional. A field left unset keeps the name derived from the name
+    input, so an existing caller plans no change. Most of these names cannot change in
+    place: setting one on a live resource replaces it.
+  EOT
+  type = object({
+    kms_alias             = optional(string)
+    vpc                   = optional(string)
+    internet_gateway      = optional(string)
+    public_subnet_prefix  = optional(string)
+    private_subnet_prefix = optional(string)
+    public_route_table    = optional(string)
+    private_route_table   = optional(string)
+    ecr_prefix            = optional(string)
+  })
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for n in [
+        var.names.kms_alias,
+        var.names.vpc,
+        var.names.internet_gateway,
+        var.names.public_subnet_prefix,
+        var.names.private_subnet_prefix,
+        var.names.public_route_table,
+        var.names.private_route_table,
+        var.names.ecr_prefix,
+      ] : n == null ? true : can(regex("^[A-Za-z0-9/_.:-]+$", n))
+    ])
+    error_message = "A name override must be non-empty and use only letters, digits and / _ . : -."
+  }
+}

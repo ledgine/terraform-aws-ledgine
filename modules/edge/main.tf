@@ -6,6 +6,20 @@ terraform {
 }
 
 locals {
+  n = {
+    alb_security_group      = coalesce(var.names.alb_security_group, "${var.name}-alb")
+    load_balancer           = coalesce(var.names.load_balancer, var.name)
+    web_target_group        = coalesce(var.names.web_target_group, "${var.name}-web")
+    api_security_group      = coalesce(var.names.api_security_group, "${var.name}-api-alb")
+    api_load_balancer       = coalesce(var.names.api_load_balancer, "${var.name}-api")
+    api_target_group        = coalesce(var.names.api_target_group, "${var.name}-api")
+    api_public_target_group = coalesce(var.names.api_public_target_group, "${var.name}-api-public")
+    waf_acl                 = coalesce(var.names.waf_acl, var.name)
+    waf_metric              = coalesce(var.names.waf_metric, var.name)
+    waf_rule_metric_prefix  = coalesce(var.names.waf_rule_metric_prefix, var.name)
+    waf_rate_limit_metric   = coalesce(var.names.waf_rate_limit_metric, "${var.name}-rate-limit")
+    waf_log_group           = coalesce(var.names.waf_log_group, "aws-waf-logs-${var.name}")
+  }
   tags = merge(var.tags, { app = var.app_tag })
 }
 
@@ -33,10 +47,10 @@ resource "aws_acm_certificate_validation" "web" {
 }
 
 resource "aws_security_group" "alb" {
-  name        = "${var.name}-alb"
+  name        = local.n.alb_security_group
   description = "${var.name} load balancer"
   vpc_id      = var.vpc_id
-  tags        = merge(local.tags, { Name = "${var.name}-alb" })
+  tags        = merge(local.tags, { Name = local.n.alb_security_group })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "https" {
@@ -64,7 +78,7 @@ resource "aws_vpc_security_group_egress_rule" "vpc" {
 }
 
 resource "aws_lb" "main" {
-  name                       = var.name
+  name                       = local.n.load_balancer
   load_balancer_type         = "application"
   security_groups            = [aws_security_group.alb.id]
   subnets                    = var.public_subnet_ids
@@ -74,7 +88,7 @@ resource "aws_lb" "main" {
 }
 
 resource "aws_lb_target_group" "web" {
-  name                 = "${var.name}-web"
+  name                 = local.n.web_target_group
   port                 = 3000
   protocol             = "HTTP"
   target_type          = "ip"
@@ -154,10 +168,10 @@ resource "aws_acm_certificate_validation" "api" {
 }
 
 resource "aws_security_group" "api" {
-  name        = "${var.name}-api-alb"
+  name        = local.n.api_security_group
   description = "${var.name} internal API load balancer"
   vpc_id      = var.vpc_id
-  tags        = merge(local.tags, { Name = "${var.name}-api-alb" })
+  tags        = merge(local.tags, { Name = local.n.api_security_group })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "api_https" {
@@ -175,7 +189,7 @@ resource "aws_vpc_security_group_egress_rule" "api_vpc" {
 }
 
 resource "aws_lb" "api" {
-  name                       = "${var.name}-api"
+  name                       = local.n.api_load_balancer
   internal                   = true
   load_balancer_type         = "application"
   security_groups            = [aws_security_group.api.id]
@@ -186,7 +200,7 @@ resource "aws_lb" "api" {
 }
 
 resource "aws_lb_target_group" "api" {
-  name                 = "${var.name}-api"
+  name                 = local.n.api_target_group
   port                 = 8000
   protocol             = "HTTP"
   target_type          = "ip"
@@ -230,7 +244,7 @@ resource "aws_route53_record" "api" {
 # the internal load balancer keeps serving in-VPC callers.
 resource "aws_lb_target_group" "api_public" {
   count                = var.api_public ? 1 : 0
-  name                 = "${var.name}-api-public"
+  name                 = local.n.api_public_target_group
   port                 = 8000
   protocol             = "HTTP"
   target_type          = "ip"
@@ -298,7 +312,7 @@ resource "aws_lb_listener_rule" "api_public_hide_docs" {
 # bodies, for one) can be excluded before switching to "block".
 resource "aws_wafv2_web_acl" "main" {
   count       = var.waf_mode == "off" ? 0 : 1
-  name        = var.name
+  name        = local.n.waf_acl
   description = "${var.name} public load balancer"
   scope       = "REGIONAL"
 
@@ -342,7 +356,7 @@ resource "aws_wafv2_web_acl" "main" {
       }
       visibility_config {
         cloudwatch_metrics_enabled = true
-        metric_name                = "${var.name}-${rule.key}"
+        metric_name                = "${local.n.waf_rule_metric_prefix}-${rule.key}"
         sampled_requests_enabled   = true
       }
     }
@@ -369,14 +383,14 @@ resource "aws_wafv2_web_acl" "main" {
     }
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "${var.name}-rate-limit"
+      metric_name                = local.n.waf_rate_limit_metric
       sampled_requests_enabled   = true
     }
   }
 
   visibility_config {
     cloudwatch_metrics_enabled = true
-    metric_name                = var.name
+    metric_name                = local.n.waf_metric
     sampled_requests_enabled   = true
   }
 
@@ -392,7 +406,7 @@ resource "aws_wafv2_web_acl_association" "main" {
 # WAF requires log group names that start with aws-waf-logs-.
 resource "aws_cloudwatch_log_group" "waf" {
   count             = var.waf_mode == "off" ? 0 : 1
-  name              = "aws-waf-logs-${var.name}"
+  name              = local.n.waf_log_group
   retention_in_days = 90
   tags              = local.tags
 }

@@ -146,3 +146,43 @@ variable "api_public_target_group_arn" {
   type        = string
   default     = null
 }
+
+variable "names" {
+  description = <<-EOT
+    Per-resource names for the service module: cluster, log_group_prefix (the log groups are <prefix>/api and <prefix>/web), tasks_security_group, session_secret, execution_role, api_execution_role, task_role, api_task_role, api_family and web_family.
+    Every field is optional. A field left unset keeps the name derived from the name
+    input, so an existing caller plans no change. Most of these names cannot change in
+    place: setting one on a live resource replaces it.
+  EOT
+  type = object({
+    cluster              = optional(string)
+    log_group_prefix     = optional(string)
+    tasks_security_group = optional(string)
+    session_secret       = optional(string)
+    execution_role       = optional(string)
+    api_execution_role   = optional(string)
+    task_role            = optional(string)
+    api_task_role        = optional(string)
+    api_family           = optional(string)
+    web_family           = optional(string)
+  })
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for n in [
+        var.names.cluster,
+        var.names.log_group_prefix,
+        var.names.tasks_security_group,
+        var.names.session_secret,
+        var.names.execution_role,
+        var.names.api_execution_role,
+        var.names.task_role,
+        var.names.api_task_role,
+        var.names.api_family,
+        var.names.web_family,
+      ] : n == null ? true : can(regex("^[A-Za-z0-9/_.:-]+$", n))
+    ])
+    error_message = "A name override must be non-empty and use only letters, digits and / _ . : -."
+  }
+}

@@ -80,3 +80,47 @@ variable "extra_host_names" {
     error_message = "An extra host name cannot repeat host_name or api_host_name."
   }
 }
+
+variable "names" {
+  description = <<-EOT
+    Per-resource names for the edge module: alb_security_group, load_balancer, web_target_group, api_security_group, api_load_balancer, api_target_group, api_public_target_group, waf_acl, waf_metric, waf_rule_metric_prefix, waf_rate_limit_metric and waf_log_group. Security group and load balancer descriptions keep the name input, because a changed description replaces the group. A WAF log group name must start with aws-waf-logs-.
+    Every field is optional. A field left unset keeps the name derived from the name
+    input, so an existing caller plans no change. Most of these names cannot change in
+    place: setting one on a live resource replaces it.
+  EOT
+  type = object({
+    alb_security_group      = optional(string)
+    load_balancer           = optional(string)
+    web_target_group        = optional(string)
+    api_security_group      = optional(string)
+    api_load_balancer       = optional(string)
+    api_target_group        = optional(string)
+    api_public_target_group = optional(string)
+    waf_acl                 = optional(string)
+    waf_metric              = optional(string)
+    waf_rule_metric_prefix  = optional(string)
+    waf_rate_limit_metric   = optional(string)
+    waf_log_group           = optional(string)
+  })
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for n in [
+        var.names.alb_security_group,
+        var.names.load_balancer,
+        var.names.web_target_group,
+        var.names.api_security_group,
+        var.names.api_load_balancer,
+        var.names.api_target_group,
+        var.names.api_public_target_group,
+        var.names.waf_acl,
+        var.names.waf_metric,
+        var.names.waf_rule_metric_prefix,
+        var.names.waf_rate_limit_metric,
+        var.names.waf_log_group,
+      ] : n == null ? true : can(regex("^[A-Za-z0-9/_.:-]+$", n))
+    ])
+    error_message = "A name override must be non-empty and use only letters, digits and / _ . : -."
+  }
+}
