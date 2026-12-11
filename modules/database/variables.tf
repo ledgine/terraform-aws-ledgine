@@ -67,3 +67,33 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "names" {
+  description = <<-EOT
+    Per-resource names for the database module: security_group, subnet_group, parameter_group, final_snapshot and database_url_secret. The instance identifier has its own input, database_identifier.
+    Every field is optional. A field left unset keeps the name derived from the name
+    input, so an existing caller plans no change. Most of these names cannot change in
+    place: setting one on a live resource replaces it.
+  EOT
+  type = object({
+    security_group      = optional(string)
+    subnet_group        = optional(string)
+    parameter_group     = optional(string)
+    final_snapshot      = optional(string)
+    database_url_secret = optional(string)
+  })
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for n in [
+        var.names.security_group,
+        var.names.subnet_group,
+        var.names.parameter_group,
+        var.names.final_snapshot,
+        var.names.database_url_secret,
+      ] : n == null ? true : can(regex("^[A-Za-z0-9/_.:-]+$", n))
+    ])
+    error_message = "A name override must be non-empty and use only letters, digits and / _ . : -."
+  }
+}

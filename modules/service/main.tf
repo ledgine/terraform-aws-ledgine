@@ -9,6 +9,18 @@ terraform {
 data "aws_region" "current" {}
 
 locals {
+  n = {
+    cluster              = coalesce(var.names.cluster, var.name)
+    log_group_prefix     = coalesce(var.names.log_group_prefix, "/${var.name}")
+    tasks_security_group = coalesce(var.names.tasks_security_group, "${var.name}-tasks")
+    session_secret       = coalesce(var.names.session_secret, "/${var.name}/web-session-secret")
+    execution_role       = coalesce(var.names.execution_role, "${var.name}-task-execution")
+    api_execution_role   = coalesce(var.names.api_execution_role, "${var.name}-api-task-execution")
+    task_role            = coalesce(var.names.task_role, "${var.name}-task")
+    api_task_role        = coalesce(var.names.api_task_role, "${var.name}-api-task")
+    api_family           = coalesce(var.names.api_family, "${var.name}-api")
+    web_family           = coalesce(var.names.web_family, "${var.name}-web")
+  }
   tags   = merge(var.tags, { app = var.app_tag })
   issuer = "https://login.microsoftonline.com/${var.tenant_id}/v2.0"
   web_settings = {
@@ -17,7 +29,7 @@ locals {
     ENVIRONMENT = var.environment_label
     TIME_ZONE   = var.time_zone
   }
-  log_group = { for k in ["api", "web"] : k => "/${var.name}/${k}" }
+  log_group = { for k in ["api", "web"] : k => "${local.n.log_group_prefix}/${k}" }
   log_config = { for k, g in local.log_group : k => {
     logDriver = "awslogs"
     options = {
@@ -29,7 +41,7 @@ locals {
 }
 
 resource "aws_ecs_cluster" "main" {
-  name = var.name
+  name = local.n.cluster
   setting {
     name  = "containerInsights"
     value = "enabled"
@@ -50,10 +62,10 @@ resource "aws_cloudwatch_log_group" "service" {
 }
 
 resource "aws_security_group" "tasks" {
-  name        = "${var.name}-tasks"
+  name        = local.n.tasks_security_group
   description = "${var.name} API, web and jobs"
   vpc_id      = var.vpc_id
-  tags        = merge(local.tags, { Name = "${var.name}-tasks" })
+  tags        = merge(local.tags, { Name = local.n.tasks_security_group })
 }
 
 resource "aws_vpc_security_group_ingress_rule" "web_from_alb" {
@@ -103,7 +115,7 @@ resource "random_password" "auth" {
 }
 
 resource "aws_secretsmanager_secret" "auth" {
-  name       = "/${var.name}/web-session-secret"
+  name       = local.n.session_secret
   kms_key_id = var.kms_key_arn
   tags       = local.tags
 }
@@ -124,7 +136,7 @@ data "aws_iam_policy_document" "tasks_assume" {
 }
 
 resource "aws_iam_role" "execution" {
-  name               = "${var.name}-task-execution"
+  name               = local.n.execution_role
   assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
   tags               = local.tags
 }
@@ -162,7 +174,7 @@ resource "aws_iam_role_policy" "execution_secrets" {
 }
 
 resource "aws_iam_role" "api_execution" {
-  name               = "${var.name}-api-task-execution"
+  name               = local.n.api_execution_role
   assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
   tags               = local.tags
 }
@@ -191,7 +203,7 @@ resource "aws_iam_role_policy" "api_execution_secrets" {
 
 # The web's task role. It carries no permissions.
 resource "aws_iam_role" "task" {
-  name               = "${var.name}-task"
+  name               = local.n.task_role
   assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
   tags               = local.tags
 }
@@ -199,14 +211,14 @@ resource "aws_iam_role" "task" {
 # The API's own task role, so a permission the API needs (such as reading an integration's
 # credential) is never shared with the web. Deployments attach policies to it by name.
 resource "aws_iam_role" "api_task" {
-  name               = "${var.name}-api-task"
+  name               = local.n.api_task_role
   assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
   tags               = local.tags
 }
 
 resource "aws_ecs_task_definition" "api" {
   skip_destroy             = true
-  family                   = "${var.name}-api"
+  family                   = local.n.api_family
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   cpu                      = var.api_cpu
@@ -256,7 +268,7 @@ resource "aws_ecs_task_definition" "api" {
 
 resource "aws_ecs_task_definition" "web" {
   skip_destroy             = true
-  family                   = "${var.name}-web"
+  family                   = local.n.web_family
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   cpu                      = var.web_cpu
