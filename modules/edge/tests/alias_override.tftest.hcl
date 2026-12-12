@@ -74,7 +74,7 @@ run "override_points_the_web_api_and_extra_records_elsewhere" {
   }
 
   assert {
-    condition     = length(aws_acm_certificate.web) == 1 && length(aws_lb.main) == 1
+    condition     = aws_acm_certificate.web.domain_name == "app.example.org" && aws_lb.main.internal == false
     error_message = "The override changes only the record targets; this module's own resources stay."
   }
 }
