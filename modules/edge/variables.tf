@@ -124,3 +124,12 @@ variable "names" {
     error_message = "A name override must be non-empty and use only letters, digits and / _ . : -."
   }
 }
+
+variable "alias_target_override" {
+  description = "Optional alias target for the web, API and extra-host DNS records. When set, those records point at this DNS name and hosted zone instead of this module's own load balancers, so a name can be served by another balancer without recreating anything here. Null (the default) keeps every record on this module's balancers."
+  type = object({
+    dns_name = string
+    zone_id  = string
+  })
+  default = null
+}

@@ -135,8 +135,8 @@ resource "aws_route53_record" "web" {
   name    = var.host_name
   type    = "A"
   alias {
-    name                   = aws_lb.main.dns_name
-    zone_id                = aws_lb.main.zone_id
+    name                   = var.alias_target_override == null ? aws_lb.main.dns_name : var.alias_target_override.dns_name
+    zone_id                = var.alias_target_override == null ? aws_lb.main.zone_id : var.alias_target_override.zone_id
     evaluate_target_health = false
   }
 }
@@ -233,8 +233,8 @@ resource "aws_route53_record" "api" {
   name    = var.api_host_name
   type    = "A"
   alias {
-    name                   = var.api_public ? aws_lb.main.dns_name : aws_lb.api.dns_name
-    zone_id                = var.api_public ? aws_lb.main.zone_id : aws_lb.api.zone_id
+    name                   = var.alias_target_override != null ? var.alias_target_override.dns_name : (var.api_public ? aws_lb.main.dns_name : aws_lb.api.dns_name)
+    zone_id                = var.alias_target_override != null ? var.alias_target_override.zone_id : (var.api_public ? aws_lb.main.zone_id : aws_lb.api.zone_id)
     evaluate_target_health = false
   }
 }
@@ -469,8 +469,8 @@ resource "aws_route53_record" "extra" {
   name     = each.key
   type     = "A"
   alias {
-    name                   = aws_lb.main.dns_name
-    zone_id                = aws_lb.main.zone_id
+    name                   = var.alias_target_override == null ? aws_lb.main.dns_name : var.alias_target_override.dns_name
+    zone_id                = var.alias_target_override == null ? aws_lb.main.zone_id : var.alias_target_override.zone_id
     evaluate_target_health = false
   }
 }
