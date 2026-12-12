@@ -425,6 +425,12 @@ resource "aws_wafv2_web_acl_logging_configuration" "main" {
       name = "cookie"
     }
   }
+  # The API reads its key from this header, so it never reaches the logs.
+  redacted_fields {
+    single_header {
+      name = "x-api-key"
+    }
+  }
 }
 
 # More names for the same web app. The app picks the view from the Host header, so every extra
