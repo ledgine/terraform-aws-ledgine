@@ -84,7 +84,7 @@ To sign in on each extra name rather than on `host_name` alone, set `web_sign_in
 
 Two secrets of a deployment can be replaced by the tasks' own roles. Both are off until their input is set, and a plan without them does not change.
 
-- **The web app's client secret**, which ends on a date. Compose `oidc-issuer` with the service's `web_task_role_arn` in `signer_role_arns`. Add a federated credential on the web app's registration with that `issuer_url` and a subject of your choice. Then replace `web_client_secret_arn` with `web_sign_in_assertion = { issuer, key_arn, subject }`. Remove the client secret after somebody has signed in.
+- **The web app's client secret**, which ends on a date. Compose an `oidc-issuer` for the web app alone, with the service's `web_task_role_arn` as its only entry in `signer_role_arns`: Entra trusts issuer and subject together, so any other workload that may sign with the key could sign in as the web app. Add a federated credential on the web app's registration with that `issuer_url` and a subject of your choice. Then replace `web_client_secret_arn` with `web_sign_in_assertion = { issuer, key_arn, subject }`. Remove the client secret after somebody has signed in.
 - **The database password.** Set `iam_authentication = true` on `database`, make the owner role and the new user with the statements in `docs/CREDENTIALS.md` of ledgine-api, then set `database_iam` on `service`. The secret with the password stays, for a rollback and for database administration. When the database module's master user makes both roles, it keeps signing in with its password.
 
 Each needs an image that reads the new settings: `AUTH_OIDC_ASSERTION` for the web app and `DATABASE_AUTH` for the API.
