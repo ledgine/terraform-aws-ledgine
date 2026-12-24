@@ -83,10 +83,11 @@ run "the_web_signs_in_with_a_statement" {
     condition = {
       for e in jsondecode(aws_ecs_task_definition.web.container_definitions)[0].environment : e.name => e.value if startswith(e.name, "AUTH_OIDC_")
       } == {
-      AUTH_OIDC_ASSERTION         = "aws"
-      AUTH_OIDC_ASSERTION_ISSUER  = "https://issuer.example.org"
-      AUTH_OIDC_ASSERTION_KEY_ARN = "arn:aws:kms:us-west-2:000000000000:key/11111111-1111-1111-1111-111111111111"
-      AUTH_OIDC_ASSERTION_SUBJECT = "example-web"
+      AUTH_OIDC_ASSERTION          = "aws"
+      AUTH_OIDC_ASSERTION_ISSUER   = "https://issuer.example.org"
+      AUTH_OIDC_ASSERTION_KEY_ARN  = "arn:aws:kms:us-west-2:000000000000:key/11111111-1111-1111-1111-111111111111"
+      AUTH_OIDC_ASSERTION_SUBJECT  = "example-web"
+      AUTH_OIDC_ASSERTION_AUDIENCE = "api://AzureADTokenExchange"
     }
     error_message = "The web task must be told how to make its statement."
   }

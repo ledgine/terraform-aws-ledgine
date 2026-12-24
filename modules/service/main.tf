@@ -40,10 +40,11 @@ locals {
   }
   # A statement signed in KMS instead of a client secret.
   assertion_environment = var.web_sign_in_assertion == null ? {} : {
-    AUTH_OIDC_ASSERTION         = "aws"
-    AUTH_OIDC_ASSERTION_ISSUER  = var.web_sign_in_assertion.issuer
-    AUTH_OIDC_ASSERTION_KEY_ARN = var.web_sign_in_assertion.key_arn
-    AUTH_OIDC_ASSERTION_SUBJECT = var.web_sign_in_assertion.subject
+    AUTH_OIDC_ASSERTION          = "aws"
+    AUTH_OIDC_ASSERTION_ISSUER   = var.web_sign_in_assertion.issuer
+    AUTH_OIDC_ASSERTION_KEY_ARN  = var.web_sign_in_assertion.key_arn
+    AUTH_OIDC_ASSERTION_SUBJECT  = var.web_sign_in_assertion.subject
+    AUTH_OIDC_ASSERTION_AUDIENCE = "api://AzureADTokenExchange"
   }
   log_group = { for k in ["api", "web"] : k => "${local.n.log_group_prefix}/${k}" }
   log_config = { for k, g in local.log_group : k => {
