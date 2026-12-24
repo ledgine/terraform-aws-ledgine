@@ -20,8 +20,34 @@ variable "tenant_id" { type = string }
 variable "api_client_id" { type = string }
 variable "web_client_id" { type = string }
 variable "web_client_secret_arn" {
-  description = "Secrets Manager secret holding the web app's Entra client secret."
+  description = "Secrets Manager secret holding the web app's Entra client secret. Leave it null with web_sign_in_assertion."
   type        = string
+  default     = null
+  validation {
+    condition     = (var.web_client_secret_arn == null) != (var.web_sign_in_assertion == null)
+    error_message = "Set exactly one of web_client_secret_arn and web_sign_in_assertion."
+  }
+}
+variable "web_sign_in_assertion" {
+  description = "Sign the web app in to Entra with a short statement signed in KMS instead of a client secret: the oidc-issuer module's issuer_url and kms_key_arn, and the subject named in the federated credential on the web app's registration. List web_task_role_arn in that module's signer_role_arns. Needs a web image that reads AUTH_OIDC_ASSERTION."
+  type = object({
+    issuer  = string
+    key_arn = string
+    subject = string
+  })
+  default = null
+}
+variable "database_iam" {
+  description = "Sign the API in to the database with its task role instead of the password in database_url_secret_arn: the database module's address and resource_id, the database user that holds rds_iam, and the role that owns the tables (docs/CREDENTIALS.md in ledgine-api has the statements that make both). Needs iam_authentication on the database and an API image that reads DATABASE_AUTH. The secret stays readable, so an earlier revision can still start."
+  type = object({
+    address     = string
+    resource_id = string
+    user        = string
+    owner_role  = string
+    database    = string
+    port        = optional(number, 5432)
+  })
+  default = null
 }
 variable "admin_role" {
   description = "App role on the API that grants platform administration."
