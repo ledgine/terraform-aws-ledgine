@@ -7,6 +7,8 @@ terraform {
 }
 
 data "aws_region" "current" {}
+data "aws_partition" "current" {}
+data "aws_caller_identity" "current" {}
 
 locals {
   n = {
@@ -28,6 +30,20 @@ locals {
     API_SCOPE   = "api://${var.api_client_id}/access_as_user"
     ENVIRONMENT = var.environment_label
     TIME_ZONE   = var.time_zone
+  }
+  # The API's own cloud identity instead of a database password.
+  database_environment = var.database_iam == null ? {} : {
+    DATABASE_AUTH        = "aws"
+    DATABASE_AUTH_REGION = data.aws_region.current.region
+    DATABASE_ROLE        = var.database_iam.owner_role
+    DATABASE_URL         = "postgresql+asyncpg://${urlencode(var.database_iam.user)}@${var.database_iam.address}:${var.database_iam.port}/${var.database_iam.database}"
+  }
+  # A statement signed in KMS instead of a client secret.
+  assertion_environment = var.web_sign_in_assertion == null ? {} : {
+    AUTH_OIDC_ASSERTION         = "aws"
+    AUTH_OIDC_ASSERTION_ISSUER  = var.web_sign_in_assertion.issuer
+    AUTH_OIDC_ASSERTION_KEY_ARN = var.web_sign_in_assertion.key_arn
+    AUTH_OIDC_ASSERTION_SUBJECT = var.web_sign_in_assertion.subject
   }
   log_group = { for k in ["api", "web"] : k => "${local.n.log_group_prefix}/${k}" }
   log_config = { for k, g in local.log_group : k => {
@@ -153,7 +169,8 @@ data "aws_iam_policy_document" "execution_secrets" {
   statement {
     actions = ["secretsmanager:GetSecretValue"]
     resources = concat(
-      [aws_secretsmanager_secret.auth.arn, var.web_client_secret_arn],
+      [aws_secretsmanager_secret.auth.arn],
+      var.web_client_secret_arn == null ? [] : [var.web_client_secret_arn],
       values(var.web_secrets),
       # Only while API task revisions from before the API's own execution role may still start,
       # such as a circuit-breaker rollback to a retained revision. Turn it off once every
@@ -201,7 +218,8 @@ resource "aws_iam_role_policy" "api_execution_secrets" {
   policy = data.aws_iam_policy_document.api_execution_secrets.json
 }
 
-# The web's task role. It carries no permissions.
+# The web's task role. It carries no permissions; with web_sign_in_assertion the issuer's key
+# policy names it as a signer.
 resource "aws_iam_role" "task" {
   name               = local.n.task_role
   assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
@@ -214,6 +232,20 @@ resource "aws_iam_role" "api_task" {
   name               = local.n.api_task_role
   assume_role_policy = data.aws_iam_policy_document.tasks_assume.json
   tags               = local.tags
+}
+
+resource "aws_iam_role_policy" "api_database" {
+  count = var.database_iam == null ? 0 : 1
+  name  = "database"
+  role  = aws_iam_role.api_task.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "rds-db:connect"
+      Resource = "arn:${data.aws_partition.current.partition}:rds-db:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:dbuser:${var.database_iam.resource_id}/${var.database_iam.user}"
+    }]
+  })
 }
 
 resource "aws_ecs_task_definition" "api" {
@@ -235,7 +267,7 @@ resource "aws_ecs_task_definition" "api" {
     essential    = true
     portMappings = [{ containerPort = 8000, protocol = "tcp" }]
     secrets = concat(
-      [{ name = "DATABASE_URL", valueFrom = var.database_url_secret_arn }],
+      var.database_iam == null ? [{ name = "DATABASE_URL", valueFrom = var.database_url_secret_arn }] : [],
       [for k, v in var.api_secrets : { name = k, valueFrom = v }],
     )
     environment = [for k, v in merge({
@@ -247,7 +279,7 @@ resource "aws_ecs_task_definition" "api" {
       OIDC_PLATFORM_ADMIN_ROLES = jsonencode([var.admin_role])
       OIDC_EMAIL_TRUSTED        = "true"
       API_KEY_AUTH_ENABLED      = "false"
-    }, var.api_environment) : { name = k, value = v }]
+    }, local.database_environment, var.api_environment) : { name = k, value = v }]
     healthCheck = {
       command     = ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')\""]
       interval    = 15
@@ -263,6 +295,7 @@ resource "aws_ecs_task_definition" "api" {
   depends_on = [
     aws_iam_role_policy_attachment.api_execution,
     aws_iam_role_policy.api_execution_secrets,
+    aws_iam_role_policy.api_database,
   ]
 }
 
@@ -284,10 +317,10 @@ resource "aws_ecs_task_definition" "web" {
     image        = var.web_image
     essential    = true
     portMappings = [{ containerPort = 3000, protocol = "tcp" }]
-    secrets = concat([
-      { name = "AUTH_SECRET", valueFrom = aws_secretsmanager_secret.auth.arn },
-      { name = "AUTH_MICROSOFT_ENTRA_ID_SECRET", valueFrom = var.web_client_secret_arn },
-    ], [for name, arn in var.web_secrets : { name = name, valueFrom = arn }])
+    secrets = concat(
+      [{ name = "AUTH_SECRET", valueFrom = aws_secretsmanager_secret.auth.arn }],
+      var.web_client_secret_arn == null ? [] : [{ name = "AUTH_MICROSOFT_ENTRA_ID_SECRET", valueFrom = var.web_client_secret_arn }],
+    [for name, arn in var.web_secrets : { name = name, valueFrom = arn }])
     # Sign-in follows the host (web_sign_in_follows_host): WEB_URL names the deployment's own
     # address and AUTH_URL is left unset; otherwise AUTH_URL pins sign-in to web_url.
     environment = [for name, value in merge(
@@ -300,6 +333,7 @@ resource "aws_ecs_task_definition" "web" {
       },
       { for key, value in local.web_settings : "LEDGINE_${key}" => value },
       var.web_legacy_environment_names ? { for key, value in local.web_settings : "CELLARUM_${key}" => value } : {},
+      local.assertion_environment,
       var.web_environment,
     ) : { name = name, value = value }]
     logConfiguration = local.log_config["web"]

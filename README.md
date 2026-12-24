@@ -80,6 +80,15 @@ The `edge` module's outputs `web_urls` (the main host followed by each extra nam
 
 To sign in on each extra name rather than on `host_name` alone, set `web_sign_in_follows_host = true` on the `service` module. The web task then gets `WEB_URL` instead of `AUTH_URL`, so the app serves its main address and every host with an active site, and sends people back to the host they signed in on. Register each name's `https://<name>/api/auth/callback/microsoft-entra-id` with the identity provider first. Left false, sign-in stays on `web_url`.
 
+## Signing in without stored secrets
+
+Two secrets of a deployment can be replaced by the tasks' own roles. Both are off until their input is set, and a plan without them does not change.
+
+- **The web app's client secret**, which ends on a date. Compose `oidc-issuer` with the service's `web_task_role_arn` in `signer_role_arns`. Add a federated credential on the web app's registration with that `issuer_url` and a subject of your choice. Then replace `web_client_secret_arn` with `web_sign_in_assertion = { issuer, key_arn, subject }`. Remove the client secret after somebody has signed in.
+- **The database password.** Set `iam_authentication = true` on `database`, make the owner role and the new user with the statements in `docs/CREDENTIALS.md` of ledgine-api, then set `database_iam` on `service`. The secret with the password stays, for a rollback and for database administration. When the database module's master user makes both roles, it keeps signing in with its password.
+
+Each needs an image that reads the new settings: `AUTH_OIDC_ASSERTION` for the web app and `DATABASE_AUTH` for the API.
+
 ## API revision retention
 
 The service module retains prior API task revisions for rollback. On an existing deployment, adopt the retention setting without changing the image before releasing a new revision. Replacing a revision then leaves the previous revision registered and avoids requiring global task-deregistration authority.

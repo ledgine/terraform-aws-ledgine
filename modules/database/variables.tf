@@ -97,3 +97,9 @@ variable "names" {
     error_message = "A name override must be non-empty and use only letters, digits and / _ . : -."
   }
 }
+
+variable "iam_authentication" {
+  description = "Also accept sign-ins with an IAM token, for database users that hold rds_iam. Password sign-ins go on working. False leaves the instance as it is."
+  type        = bool
+  default     = false
+}
