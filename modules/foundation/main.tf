@@ -112,7 +112,15 @@ resource "aws_ecr_repository" "image" {
 resource "aws_ecr_lifecycle_policy" "image" {
   for_each   = aws_ecr_repository.image
   repository = each.value.name
-  policy = jsonencode({
+  # The count rule expires by age alone, so it can remove an image a task still names.
+  policy = var.keep_tagged_images ? jsonencode({
+    rules = [{
+      rulePriority = 1
+      description  = "Expire untagged images after 30 days"
+      selection    = { tagStatus = "untagged", countType = "sinceImagePushed", countUnit = "days", countNumber = 30 }
+      action       = { type = "expire" }
+    }]
+    }) : jsonencode({
     rules = [{
       rulePriority = 1
       description  = "Keep the last 30 images"
