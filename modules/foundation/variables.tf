@@ -35,6 +35,17 @@ variable "repositories" {
   default     = ["api", "web"]
 }
 
+variable "keep_tagged_images" {
+  description = <<-EOT
+    Keep every tagged image and expire only untagged ones, after 30 days. The default keeps the
+    newest 30 images of each repository, in use or not, so a scheduled task that names an older
+    image stops starting once that image expires. Set this when tasks pin images by digest and
+    are not all moved on each release.
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "names" {
   description = <<-EOT
     Per-resource names for the foundation module: kms_alias (including the alias/ prefix), vpc, internet_gateway, public_subnet_prefix, private_subnet_prefix, public_route_table, private_route_table and ecr_prefix. The Name tags use these names.
