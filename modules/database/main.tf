@@ -48,31 +48,32 @@ resource "random_password" "database" {
 }
 
 resource "aws_db_instance" "main" {
-  identifier                      = var.database_identifier == null ? var.name : var.database_identifier
-  engine                          = "postgres"
-  engine_version                  = var.engine_version
-  instance_class                  = var.instance_class
-  allocated_storage               = var.allocated_storage
-  max_allocated_storage           = var.max_allocated_storage
-  storage_type                    = "gp3"
-  storage_encrypted               = true
-  kms_key_id                      = var.kms_key_arn
-  db_name                         = var.database_name
-  username                        = var.database_username
-  password                        = random_password.database.result
-  db_subnet_group_name            = aws_db_subnet_group.main.name
-  parameter_group_name            = aws_db_parameter_group.main.name
-  vpc_security_group_ids          = [aws_security_group.database.id]
-  publicly_accessible             = false
-  multi_az                        = var.multi_az
-  backup_retention_period         = var.backup_retention_days
-  copy_tags_to_snapshot           = true
-  deletion_protection             = var.deletion_protection
-  skip_final_snapshot             = false
-  final_snapshot_identifier       = local.n.final_snapshot
-  auto_minor_version_upgrade      = true
-  enabled_cloudwatch_logs_exports = ["postgresql"]
-  tags                            = local.tags
+  identifier                          = var.database_identifier == null ? var.name : var.database_identifier
+  engine                              = "postgres"
+  engine_version                      = var.engine_version
+  instance_class                      = var.instance_class
+  allocated_storage                   = var.allocated_storage
+  max_allocated_storage               = var.max_allocated_storage
+  storage_type                        = "gp3"
+  storage_encrypted                   = true
+  kms_key_id                          = var.kms_key_arn
+  db_name                             = var.database_name
+  username                            = var.database_username
+  password                            = random_password.database.result
+  db_subnet_group_name                = aws_db_subnet_group.main.name
+  parameter_group_name                = aws_db_parameter_group.main.name
+  vpc_security_group_ids              = [aws_security_group.database.id]
+  publicly_accessible                 = false
+  multi_az                            = var.multi_az
+  iam_database_authentication_enabled = var.iam_authentication ? true : null
+  backup_retention_period             = var.backup_retention_days
+  copy_tags_to_snapshot               = true
+  deletion_protection                 = var.deletion_protection
+  skip_final_snapshot                 = false
+  final_snapshot_identifier           = local.n.final_snapshot
+  auto_minor_version_upgrade          = true
+  enabled_cloudwatch_logs_exports     = ["postgresql"]
+  tags                                = local.tags
 }
 
 # The API reads its connection string from here. ssl=require matches rds.force_ssl.
